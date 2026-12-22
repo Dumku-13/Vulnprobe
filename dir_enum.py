@@ -10,6 +10,7 @@ Black-box directory/file brute-forcer that:
 Dependencies: requests
 """
 
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse
 
@@ -24,6 +25,8 @@ HEADERS = {
 }
 
 TIMEOUT = 5
+# 10 workers: fast enough to clear the wordlist quickly without hammering a
+# small server. Lower this if you ever point it at fragile infrastructure.
 MAX_WORKERS = 10
 
 WORDLIST = [
@@ -73,6 +76,8 @@ def _classify_severity(path: str, status: int) -> str:
 def _probe(base_url: str, path: str, cookies: dict | None):
     """Send a single GET and return a finding dict or None."""
     target = f"{base_url}/{path}"
+    # Throttle each request to ease load on the target server.
+    time.sleep(0.1)
     try:
         resp = requests.get(
             target,

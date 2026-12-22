@@ -10,6 +10,7 @@ Black-box auth scanner that:
 Dependencies: requests, beautifulsoup4
 """
 
+import time
 from urllib.parse import urljoin
 
 import requests
@@ -160,6 +161,13 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
     login_forms = [f for f in forms if _is_login_form(f)]
     print(f"[*] Found {len(login_forms)} login form(s)")
 
+    # --- Rate-limit protection ---------------------------------------------
+    # Hard cap total login attempts per scan run to avoid account lockouts
+    # and visible disruption on production systems.
+    MAX_ATTEMPTS = 5
+    attempt_count = 0
+    halted = False
+
     # --- Test each login form ----------------------------------------------
     for form_idx, form in enumerate(login_forms, 1):
         action = form.get("action", "")
@@ -190,12 +198,22 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
         print(f"  [{form_idx}] Testing {len(CREDENTIALS)} credential pairs on {action_url}")
         
         for username, password in CREDENTIALS:
+            # Enforce the hard cap on total login attempts per scan run.
+            if attempt_count >= MAX_ATTEMPTS:
+                halted = True
+                break
+
+            attempt_count += 1
+
             # Prepare payload
             payload = inputs_template.copy()
             if user_field:
                 payload[user_field] = username
             payload[pass_field] = password
-            
+
+            # Throttle between attempts to reduce load / lockout risk.
+            time.sleep(1)
+
             try:
                 # Use a fresh session for each login attempt to keep cookies clean
                 test_session = requests.Session()
@@ -236,6 +254,24 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
                 
                 # Stop testing this form after a successful login
                 break
+
+        # Stop scanning further forms once the attempt cap is reached.
+        if halted:
+            break
+
+    # --- Rate-limit halt note ----------------------------------------------
+    if halted:
+        halt_note = "Scan halted at 5 attempts — rate limit protection active"
+        print(f"\n[*] {halt_note}")
+        if findings:
+            findings[-1]["evidence"] = f"{findings[-1]['evidence']} | {halt_note}"
+        else:
+            findings.append({
+                "vuln_type": "Auth Scan Info",
+                "payload": "rate-limit",
+                "evidence": halt_note,
+                "severity": "Info",
+            })
 
     # --- Summary -----------------------------------------------------------
     if findings:

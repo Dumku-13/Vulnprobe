@@ -27,30 +27,34 @@ HEADERS = {
 
 TIMEOUT = 15
 
+# Filenames keep malicious extensions to test if the server accepts them,
+# but the file CONTENT is always benign — never real executable payloads.
+BENIGN_CONTENT = b"VulnProbe-test-file"
+
 MALICIOUS_FILES = [
     {
         "filename": "test.php",
-        "content": b"<?php echo 'VULNPROBE_RCE'; ?>",
+        "content": BENIGN_CONTENT,
         "mime": "application/octet-stream",
     },
     {
         "filename": "test.php.jpg",
-        "content": b"<?php echo 'VULNPROBE_RCE'; ?>",
+        "content": BENIGN_CONTENT,
         "mime": "image/jpeg",
     },
     {
         "filename": "test.phtml",
-        "content": b"<?php echo 'VULNPROBE_RCE'; ?>",
+        "content": BENIGN_CONTENT,
         "mime": "application/octet-stream",
     },
     {
         "filename": "test.php5",
-        "content": b"<?php echo 'VULNPROBE_RCE'; ?>",
+        "content": BENIGN_CONTENT,
         "mime": "application/octet-stream",
     },
     {
         "filename": "test.jpg",
-        "content": b"GIF89a<?php echo 'VULNPROBE_RCE'; ?>",
+        "content": BENIGN_CONTENT,
         "mime": "image/gif",
     },
 ]
@@ -214,10 +218,30 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
 
             if _looks_successful(upload_resp):
                 print(f"  [!] UPLOAD ACCEPTED — {filename}")
+
+                # Safety cleanup: immediately attempt to delete the uploaded
+                # file by sending a DELETE to the upload URL.
+                try:
+                    cleanup_resp = requests.delete(
+                        action, headers=HEADERS, cookies=cookies,
+                        timeout=TIMEOUT, allow_redirects=True,
+                    )
+                    if cleanup_resp.status_code in (200, 202, 204):
+                        cleanup_note = f"cleanup DELETE succeeded (HTTP {cleanup_resp.status_code})"
+                    else:
+                        cleanup_note = f"cleanup DELETE failed (HTTP {cleanup_resp.status_code})"
+                except requests.RequestException as e:
+                    cleanup_note = f"cleanup DELETE failed ({e})"
+                print(f"  [*] {cleanup_note}")
+
+                evidence = (
+                    f"{upload_resp.text[:200]} | {cleanup_note} | "
+                    "Note: benign content used, cleanup attempted post-upload"
+                )
                 findings.append({
                     "vuln_type": "File Upload",
                     "payload": filename,
-                    "evidence": upload_resp.text[:200],
+                    "evidence": evidence,
                     "severity": "Critical",
                 })
 

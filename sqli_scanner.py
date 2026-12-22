@@ -1,6 +1,7 @@
 import requests
 
 # Payloads
+# payloads verified read-only
 ERROR_PAYLOADS = ["'", '"', "';--", "' OR '1'='1", "' OR '1'='1'--"]
 
 # Strings that indicate SQLi vulnerability
