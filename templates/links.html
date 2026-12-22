@@ -1,0 +1,18 @@
+{% extends "base_app.html" %}
+{% block title %}Links - VulnProbe{% endblock %}
+{% block content %}
+<div class="strip">
+  <h1>Where does this address really go?</h1>
+  <p>Paste a link from a message, a QR code or a text. VulnProbe takes it apart without visiting it.</p>
+  <form id="form" class="cmd"><input id="url" required spellcheck="false" autocomplete="off" aria-label="Address to take apart" placeholder="https://"><button class="key" id="go">Take it apart</button></form>
+  <p class="msg" id="err" role="alert" style="margin-top:12px" hidden></p>
+</div>
+<div class="screen fillscreen">
+  <section id="out" class="stack" aria-live="polite"></section>
+  <section style="margin-top:auto"><h2 style="margin-bottom:12px">Four to compare</h2>
+    <div class="table-wrap"><table class="list"><thead><tr><th>Address</th><th>Belongs to</th><th>Verdict</th></tr></thead><tbody id="tries">
+      {% for t in tries %}<tr><td class="wide"><button class="link try" type="button">{{ t.url }}</button></td><td><code>{{ t.owner }}</code></td><td><span class="sev {{ {'phishing': 'critical', 'suspicious': 'medium'}.get(t.verdict, 'clear') }}">{{ {'phishing': 'Don\'t open', 'suspicious': 'Be careful'}.get(t.verdict, 'No signs') }}</span></td></tr>{% endfor %}</tbody></table></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/links.js') }}"></script>{% endblock %}

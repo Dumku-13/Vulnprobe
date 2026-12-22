@@ -1,0 +1,25 @@
+{% extends "base_app.html" %}
+{% block title %}Help - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench even">
+  <div class="put">
+    <h1>Try it on the practice site</h1>
+    <p>Target App 01 is a donation site with deliberate flaws. Start it in a second terminal:</p>
+    <pre class="out screen">cd C:\Vulnprobe\vulnprobe\targets\target_app_01
+C:\Vulnprobe\.venv\Scripts\python.exe app.py</pre>
+    <p>Then scan <code>http://127.0.0.1:5001/login</code>. For the SQL check, set the parameter to <code>username</code> and send it with POST.</p>
+    <div class="keys"><a class="key" href="{{ url_for('index', target='http://127.0.0.1:5001/login') }}">Set up that scan</a></div>
+    <div class="rule end"><h3>What leaves this computer</h3><p class="muted" style="margin-top:8px">Scans send requests to the target you choose. The breach check on the Passwords page sends five characters of a hash to haveibeenpwned.com. Everything else, including mail, files, links and logs, is worked out here.</p></div>
+    <div class="rule"><h3>Before you scan anything else</h3><p class="muted" style="margin-top:8px">Only scan systems you own or have written permission to test. This computer is always allowed. Every other host is refused, including for schedules and API calls, until you record why you may test it on the Scan page.</p></div>
+  </div>
+  <div class="screen">
+    <section><h2 style="margin-bottom:14px">What each check asks</h2>
+      <div class="wall">{% for k, name, asks in checks %}<div class="lamp waiting"><span>{{ name }}</span><small>{{ asks }}</small></div>{% endfor %}</div></section>
+    <section>
+      <div class="stack"><h2>Reading a report</h2>
+        <p>"Strong evidence" means the response itself proves the problem. "Needs a check by hand" means something changed, but a harmless page could do the same.</p>
+        <p>Mark false alarms and they drop out of the totals and the PDF. If you have the source, choose it under Match to source code. Findings then show the line that causes them.</p></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base_app.html" %}
+{% block content %}
+<section class="hero">
+  <canvas id="fall" aria-hidden="true"></canvas>
+  <div>
+    <h1>Find the hole. Then find the line of code.</h1>
+    <p>Tests web apps, checks mail, links and files, and reads logs for attacks. Every result shows its evidence.</p>
+    <form class="cmd" action="{{ url_for('index') }}"><input name="target" type="url" required aria-label="Address of the web app to scan" value="http://127.0.0.1:5001/login" spellcheck="false"><button class="key">Set up scan</button></form>
+    <p class="hint">Only scan systems you own or have written permission to test.</p>
+  </div>
+  <div>
+    <div class="wall" id="wall">
+      {% for key, name, asks in checks %}<button class="lamp" type="button" data-say="{{ asks }}">{{ name }}</button>{% endfor %}
+      <button class="lamp" type="button" data-say="Is this email really from who it claims?">Phishing mail</button>
+      <button class="lamp" type="button" data-say="Is an infected machine calling home on a timer?">Beacon signals</button>
+      <button class="lamp" type="button" data-say="Which line lets user input do damage?">Source code</button>
+    </div>
+    <div class="screen readout"><span id="say" aria-live="polite">Press a lamp to see what it checks.</span>
+      <button class="key off sm" id="lamptest" type="button">Lamp test</button></div>
+  </div>
+</section>
+
+<div class="duo">
+  <section class="pane plate">
+    <h2>One of these senders is fake</h2>
+    <p class="muted" style="margin-top:8px">Pick the address you would not trust. The Mail tool makes this same comparison on every message.</p>
+    <div class="choices" id="choices"></div>
+    <p id="quiz-why" aria-live="polite" style="margin-top:18px;min-height:4.5em">&nbsp;</p>
+    <div class="keys"><button class="key off sm" id="quiz-next" type="button" disabled>Next pair</button><span class="muted num" id="quiz-score"></span></div>
+  </section>
+  {% if example %}<section class="pane screen">
+    <h2>From a finding to its cause</h2>
+    <p class="muted" style="margin:8px 0 14px">A scan says a page is injectable. The Code tool follows the input to the line responsible. This is its real output for {{ example.file }} in the practice site.</p>
+    <ol class="trace">{% for s in example.trace %}<li><span class="n">{{ s.line }}</span><code>{{ s.code }}</code><span class="note">{{ s.note }}</span></li>{% endfor %}</ol>
+  </section>{% endif %}
+</div>
+
+<section class="duo">
+  <div class="pane plate stack">
+    <h2>Malware keeps time. People don't.</h2>
+    <p class="muted">Infected machines contact their controller on a timer. A Fourier transform turns that timer into a spike. Drag the sliders and try to hide it.</p>
+    <div><label for="jit">Timer jitter: <output id="jit-o"></output></label><input type="range" id="jit" min="0" max="50" value="5"></div>
+    <div><label for="mix">Ordinary traffic mixed in: <output id="mix-o"></output></label><input type="range" id="mix" min="0" max="80" value="20"></div>
+    <p id="tone-say" aria-live="polite" style="min-height:4.5em"></p>
+  </div>
+  <div class="pane screen"><canvas id="tone" role="img" aria-label="Connections over time, and their frequency spectrum"></canvas>
+    <p class="hint" style="margin-top:14px">Top: each connection as a tick, over four hours. Bottom: the spectrum. A tall narrow spike is a timer.</p></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/landing.js') }}"></script>{% endblock %}

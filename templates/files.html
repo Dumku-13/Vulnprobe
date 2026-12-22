@@ -1,0 +1,19 @@
+{% extends "base_app.html" %}
+{% block title %}Files - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Is this file what it claims to be?</h1>
+    <p class="muted">Reads the raw bytes without opening or running anything. The file is checked in memory on this computer and not kept.</p>
+    <div class="drop" id="drop"><strong>Drop a file here</strong><div class="keys"><button class="key" type="button" id="pick">Choose a file</button></div><p class="hint">Up to 20 MB</p><input type="file" id="file" hidden></div>
+    <p class="msg" id="err" role="alert" hidden></p>
+    <div class="picks" id="picks" role="group" aria-label="Examples made in your browser"><button type="button" data-load="disguised">Disguised program</button><button type="button" data-load="picture">Ordinary picture</button></div>
+    <p class="hint">Both examples are made in your browser and are harmless.</p>
+  </div>
+  <div class="screen">
+    <div id="out" aria-live="polite" class="stack"></div>
+    <section class="rule" style="margin-top:auto"><h3>Reading the entropy graph</h3><p class="muted" style="margin-top:6px">Entropy measures how unpredictable the bytes are, from 0 to 8 bits per byte. Plain text sits near 4 to 5. Compressed or encrypted data sits close to 8, which is normal for photos, ZIP files and Office documents. In a program, one long high stretch often means its real code is packed out of sight.</p></section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/files.js') }}"></script>{% endblock %}

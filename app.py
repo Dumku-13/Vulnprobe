@@ -2,18 +2,21 @@
 app.py — VulnProbe Unified Web Interface
 
 Flask backend exposing all scanner modules as API endpoints.
-Serves a single-page dark-themed dashboard.
+Page and API routes. Access rules live in access.py, defensive tools in defence.py.
 """
 
 import os
 import sys
 import io
 import csv
+import threading
 import json
-import traceback
+import logging
+import re
 import secrets
-from functools import wraps
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from urllib.parse import urlparse, parse_qs
 from flask import (
     Flask, render_template, request, jsonify, session, redirect, url_for,
@@ -35,31 +38,83 @@ from dir_enum import scan_dirs
 from csrf_scanner import scan_csrf
 from auth_scanner import scan_auth
 from report_generator import generate_report
-from auth import verify_password, load_users, create_user
 import db
 import tempfile
 import uuid
 
+from access import host_of, in_scope, protect, username as _username
+from triage import judge, triage
+from code_review import review_folder, root_cause
+from defence import LOCAL_SOURCES, bp as defence_bp
+
+log = logging.getLogger("vulnprobe")
+
+
+def _secret_key() -> str:
+    """Keep one random key on disk so pages left open survive a restart."""
+    if os.environ.get("VULNPROBE_SECRET"):
+        return os.environ["VULNPROBE_SECRET"]
+    path = os.path.join(SCRIPT_DIR, ".secret_key")
+    try:        # owner-only, and never overwrites an existing key
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read().strip()
+
+
 app = Flask(__name__)
-app.secret_key = secrets.token_hex(32)
+app.secret_key = _secret_key()
+protect(app)
+app.register_blueprint(defence_bp)
 
 db.init_db()
 
 
-# ── Current user (session OR API key) ─────────────────────────────────────────
+# ── Thread-safe stdout capture ────────────────────────────────────────────────
+# sqli_scanner.scan_sqli() reports by printing to stdout; _run_sqli() captures
+# and parses that. The old approach (contextlib.redirect_stdout) swaps the
+# PROCESS-GLOBAL sys.stdout, which breaks once the Full Scan runs modules
+# concurrently: a redirect in the SQLi thread would swallow (and misparse) the
+# prints of every other scanner thread. This proxy instead routes each thread's
+# writes to a buffer registered for THAT thread, falling back to the real
+# stdout — so concurrent scanners never cross-contaminate.
+class _ThreadLocalStdout:
+    def __init__(self, real):
+        self._real = real
+        self._buffers = {}
+        self._lock = threading.Lock()
 
-def _username() -> str:
-    """Resolve the acting user: API-key identity (set on g) takes priority,
-    falling back to the session."""
-    return getattr(g, "username", None) or session.get("username", "unknown")
+    def register(self, buf):
+        with self._lock:
+            self._buffers[threading.get_ident()] = buf
+
+    def unregister(self):
+        with self._lock:
+            self._buffers.pop(threading.get_ident(), None)
+
+    def _target(self):
+        return self._buffers.get(threading.get_ident(), self._real)
+
+    def write(self, s):
+        return self._target().write(s)
+
+    def flush(self):
+        try:
+            self._target().flush()
+        except Exception:
+            pass
+
+    def __getattr__(self, name):
+        # Delegate everything else (encoding, isatty, fileno, …) to real stdout.
+        return getattr(self._real, name)
 
 
-def _role() -> str:
-    return getattr(g, "role", None) or session.get("role", "user")
-
-
-def _is_admin() -> bool:
-    return _role() == "admin"
+if not isinstance(sys.stdout, _ThreadLocalStdout):
+    sys.stdout = _ThreadLocalStdout(sys.stdout)
 
 
 # ── Scan response helper ──────────────────────────────────────────────────────
@@ -67,10 +122,7 @@ def _is_admin() -> bool:
 def _finalize(scanner, target, findings):
     """Normalize finding dicts, persist the scan for the current user, and
     return the standard JSON response (including the new scan id)."""
-    findings = findings or []
-    for f in findings:
-        if "vuln_type" not in f and "type" in f:
-            f["vuln_type"] = f["type"]
+    findings = triage(findings)
     scan_id = db.save_scan(_username(), scanner, target, findings)
     return jsonify({
         "scanner": scanner,
@@ -80,91 +132,32 @@ def _finalize(scanner, target, findings):
     })
 
 
-# ── Auth ─────────────────────────────────────────────────────────────────────
+# ── Errors and scan scope ────────────────────────────────────────────────────
 
-def login_required(f):
-    """Browser/session auth: redirect to the login page when absent."""
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not session.get('logged_in'):
-            return redirect(url_for('login'))
-        g.username = session.get('username')
-        g.role = session.get('role', 'user')
-        return f(*args, **kwargs)
-    return decorated
+def _failed(exc):
+    """Log the detail for us; never send a stack trace to the browser."""
+    log.exception("scan failed")
+    return jsonify({"error": f"The scan stopped: {type(exc).__name__}. Details are in the server log."}), 500
 
 
-def api_auth_required(f):
-    """Accept either a valid session OR a valid X-API-Key header.
-
-    Lets every /api/* route be driven from the browser (cookie session) or
-    from curl/scripts (`-H "X-API-Key: vp_..."`)."""
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if session.get('logged_in'):
-            g.username = session.get('username')
-            g.role = session.get('role', 'user')
-            return f(*args, **kwargs)
-
-        key = (request.headers.get('X-API-Key') or '').strip()
-        if key:
-            user = db.get_user_by_api_key(key)
-            if user:
-                db.touch_api_key(key)
-                g.username = user['username']
-                g.role = user['role'] or 'user'
-                return f(*args, **kwargs)
-
-        return jsonify({"error": "authentication required (session or X-API-Key)"}), 401
-    return decorated
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    error = None
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "").strip()
-        if verify_password(username, password):
-            session['logged_in'] = True
-            session['username'] = username
-            session['role'] = db.get_role(username)
-            return redirect(url_for('dashboard'))
-        else:
-            error = "Invalid credentials"
-    return render_template("login.html", error=error)
-
-
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    """Self-service registration. Creates a role='user' account, then sends the
-    user to the login page. The seeded 'admin' account keeps role='admin'."""
-    error = None
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        email = request.form.get("email", "").strip()
-        password = request.form.get("password", "")
-        confirm = request.form.get("confirm_password", "")
-
-        if not username or not email or not password:
-            error = "All fields are required."
-        elif password != confirm:
-            error = "Passwords do not match."
-        elif len(password) < 8:
-            error = "Password must be at least 8 characters."
-        elif db.get_user(username):
-            error = "That username is already taken."
-        else:
-            create_user(username, password, role="user", email=email)
-            return redirect(url_for("login"))
-
-    return render_template("register.html", error=error)
-
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for('login'))
+@app.before_request
+def _scope_gate():
+    """No scan request reaches a scanner unless its host is in scope."""
+    if request.method != "POST" or not request.path.startswith(("/api/scan/", "/api/jobs")):
+        return None
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object."}), 400
+    # Check every address field: some routes read "url", the port scan reads "target".
+    targets = [str(data[k]) for k in ("url", "target") if data.get(k)]
+    if not targets:
+        return jsonify({"error": "Enter an address to scan."}), 400
+    for target in targets:
+        if not in_scope(target, _username()):
+            return jsonify({
+                "error": f"{host_of(target) or 'That address'} is not on your list of permitted targets.",
+                "needs_scope": host_of(target)}), 403
+    return None
 
 
 @app.route("/favicon.ico")
@@ -172,68 +165,144 @@ def favicon():
     """Serve a small shield SVG as the site favicon (avoids 404s in the console)."""
     svg = (
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>"
-        "<text y='.9em' font-size='90'>🛡️</text></svg>"
+        "<rect width='100' height='100' rx='14' fill='#0e0a08'/><rect x='18' y='18' width='28' height='28' fill='#ffb866'/><rect x='54' y='18' width='28' height='28' fill='#4a3528'/><rect x='18' y='54' width='28' height='28' fill='#4a3528'/><rect x='54' y='54' width='28' height='28' fill='#ff7d1a'/></svg>"
     )
     return app.response_class(svg, mimetype="image/svg+xml")
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────
 
+@app.template_filter("short")
+def short(url):
+    """Shorten the random labels lab sites use, so a table row stays on one line."""
+    return re.sub(r"[\w-]{26,}(?=\.)", lambda m: f"{m[0][:5]}\u2026{m[0][-4:]}", url or "")
+
+
 @app.route("/")
-@login_required
+def landing():
+    """Front page: what the tool does, with a scan one step away."""
+    return render_template("landing.html", checks=CHECKS, example=_example())
+
+
+@lru_cache(maxsize=1)
+def _example():
+    """The SQL injection trace shown on the landing page, computed from real source."""
+    issues = review_folder(LOCAL_SOURCES["target"][1])["issues"]
+    return next((i for i in issues if i["kind"] == "sql"), None)
+
+
+@app.route("/scanner")
 def index():
-    return render_template("index.html")
+    scans = db.get_scans(_username(), limit=60)
+    return render_template("index.html", scope=db.get_scope(_username()), checks=CHECKS,
+                           last=scans[0] if scans else None,
+                           recent=list(dict.fromkeys(s["target"] for s in scans))[:6],
+                           prefill=request.args.get("target", ""))
 
 
 @app.route("/dashboard")
-@login_required
 def dashboard():
-    username = session.get("username", "unknown")
-    return render_template(
-        "dashboard.html",
-        username=username,
-        stats=db.get_stats(username),
-        scans=db.get_scans(username, limit=25),
-    )
+    scans = db.get_scans(_username(), limit=200)
+    board = _board(scans)
+    worst = [{"host": host, "name": name, **cells[key]} for state in ("critical", "high")
+             for host, cells in board.items() for key, name, _ in CHECKS
+             if cells.get(key, {}).get("state") == state]
+    return render_template("dashboard.html", scans=scans[:8], board=board, worst=worst[:7],
+                           checks=CHECKS, stats=db.get_stats(_username()))
+
+
+def _board(scans, rows=6):
+    """Latest state of every check for each recently scanned target.
+
+    Walks from newest to oldest; the first scan that covers a cell decides it."""
+    board = {}
+    for scan in scans:
+        host = scan["target"]
+        try:
+            host = urlparse(host).netloc or host
+        except ValueError:
+            pass
+        if host not in board:
+            if len(board) == rows:
+                continue
+            board[host] = {}
+        covered = _covered(scan)
+        for key in covered:
+            if key in board[host]:
+                continue
+            worst = None
+            for f in db.active_findings(scan["findings"]):
+                if TYPE_TO_CHECK.get(f.get("vuln_type") or f.get("type")) == key:
+                    sev = str(f.get("severity", "Info")).title()
+                    if worst is None or db.SEVERITY_ORDER.index(sev) < db.SEVERITY_ORDER.index(worst):
+                        worst = sev
+            board[host][key] = {"state": (worst or "clear").lower(), "scan": scan["id"]}
+    return board
+
+
+def _covered(scan):
+    if scan["scanner"] == "Full Scan":
+        return [k for k, _, _ in CHECKS]
+    labels = [p.strip() for p in scan["scanner"].split(",")]
+    return [k for k, _, _ in CHECKS if SCANNER_LABELS[k] in labels]
 
 
 @app.route("/reports")
-@login_required
 def reports():
     """List every scan owned by the current user."""
-    username = session.get("username", "unknown")
+    username = _username()
     return render_template(
         "reports.html",
-        username=username,
         scans=db.get_scans(username, limit=200),
     )
 
 
 @app.route("/reports/<int:scan_id>")
-@login_required
 def report_detail(scan_id):
     """Full detail page for one scan: every finding with remediation steps."""
     from report_generator import get_vuln_meta
 
     scan = db.get_scan(scan_id)
-    if not scan or scan["username"] != session.get("username"):
+    if not scan or scan["username"] != _username():
         abort(404)
 
     for f in scan["findings"]:
         vt = f.get("vuln_type") or f.get("type") or ""
-        f["remediation"] = get_vuln_meta(vt).get("fix", "No remediation steps available.")
+        meta = get_vuln_meta(vt)
+        f["remediation"] = meta.get("fix", "")
+        f["explanation"] = meta.get("explanation", "")
+        if "confidence" not in f:
+            f["confidence"], f["confidence_reason"] = judge(f)
 
-    return render_template("report_detail.html", username=session.get("username"), scan=scan)
+    source = request.args.get("source")
+    if source in LOCAL_SOURCES:
+        issues = review_folder(LOCAL_SOURCES[source][1])["issues"]
+        for f in scan["findings"]:
+            f["cause"] = root_cause(f, issues)
+            if f["cause"]:                  # two independent methods agree
+                f["confidence"] = "strong"
+                f["confidence_reason"] = "The scan and the source code agree."
+    # Worst first, but each finding keeps its stored index: notes and flags use it.
+    rank = {sev: i for i, sev in enumerate(db.SEVERITY_ORDER)}
+    ordered = sorted(enumerate(scan["findings"]),
+                     key=lambda p: rank.get(str(p[1].get("severity", "Info")).title(), len(rank)))
+    return render_template("report_detail.html", scan=scan, ordered=ordered, source=source,
+                           sources=LOCAL_SOURCES)
 
 
 @app.route("/react-dashboard")
-@login_required
-def react_dashboard():
-    return render_template("react_dashboard.html", username=session.get("username", "unknown"))
+@app.route("/login")
+@app.route("/register")
+def old_address():
+    return redirect(url_for("dashboard"))       # kept so bookmarks work
+
+
+@app.route("/help")
+def help_page():
+    return render_template("help.html", checks=CHECKS)
 
 
 @app.route("/api/stats")
-@api_auth_required
 def api_stats():
     """Dashboard stats + recent scan history as JSON (for the React dashboard)."""
     username = _username()
@@ -245,7 +314,6 @@ def api_stats():
 
 
 @app.route("/api/scan/sqli", methods=["POST"])
-@api_auth_required
 def api_sqli():
     """Run SQLi scan.  Body: {url, param, method?, cookies?}"""
     data = request.get_json(silent=True) or {}
@@ -264,11 +332,10 @@ def api_sqli():
         findings = _run_sqli(url, param, method, cookies)
         return _finalize("SQLi", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/xss", methods=["POST"])
-@api_auth_required
 def api_xss():
     """Run XSS scan.  Body: {url, cookies?}"""
     data = request.get_json(silent=True) or {}
@@ -283,11 +350,10 @@ def api_xss():
         findings = scan_xss(url, cookies=cookies)
         return _finalize("XSS", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/lfi", methods=["POST"])
-@api_auth_required
 def api_lfi():
     """Run LFI scan.  Body: {url, params (comma-sep), cookies?}"""
     data = request.get_json(silent=True) or {}
@@ -305,11 +371,10 @@ def api_lfi():
         findings = scan_lfi(url, params, cookies=cookies)
         return _finalize("LFI", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/idor", methods=["POST"])
-@api_auth_required
 def api_idor():
     """Run IDOR scan.  Body: {url, cookies?}"""
     data = request.get_json(silent=True) or {}
@@ -324,11 +389,10 @@ def api_idor():
         findings = scan_idor(url, cookies=cookies)
         return _finalize("IDOR", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/ports", methods=["POST"])
-@api_auth_required
 def api_ports():
     """Run port scan.  Body: {target, start_port?, end_port?}"""
     data = request.get_json(silent=True) or {}
@@ -345,11 +409,10 @@ def api_ports():
         findings = scan_ports(target, start_port, end_port)
         return _finalize("Port Scanner", target, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/file_upload", methods=["POST"])
-@api_auth_required
 def api_file_upload():
     data = request.get_json(silent=True) or {}
     url = data.get("url", "").strip()
@@ -361,10 +424,9 @@ def api_file_upload():
         findings = scan_file_upload(url, cookies=cookies)
         return _finalize("File Upload", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 @app.route("/api/scan/dir_enum", methods=["POST"])
-@api_auth_required
 def api_dir_enum():
     data = request.get_json(silent=True) or {}
     url = data.get("url", "").strip()
@@ -376,10 +438,9 @@ def api_dir_enum():
         findings = scan_dirs(url, cookies=cookies)
         return _finalize("Directory Enumeration", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 @app.route("/api/scan/csrf", methods=["POST"])
-@api_auth_required
 def api_csrf():
     data = request.get_json(silent=True) or {}
     url = data.get("url", "").strip()
@@ -391,10 +452,9 @@ def api_csrf():
         findings = scan_csrf(url, cookies=cookies)
         return _finalize("CSRF", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 @app.route("/api/scan/auth", methods=["POST"])
-@api_auth_required
 def api_auth():
     data = request.get_json(silent=True) or {}
     url = data.get("url", "").strip()
@@ -406,11 +466,10 @@ def api_auth():
         findings = scan_auth(url, cookies=cookies)
         return _finalize("Auth", url, findings)
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 @app.route("/api/scan/full", methods=["POST"])
-@api_auth_required
 def api_full_scan():
     """Full Scan: fire every module at one URL, aggregate findings, build one
     PDF, and persist a single scan record. Body: {url, cookies?, param?}"""
@@ -440,9 +499,7 @@ def api_full_scan():
     def _run(name, fn):
         try:
             result = fn() or []
-            for f in result:
-                if "vuln_type" not in f and "type" in f:
-                    f["vuln_type"] = f["type"]
+            result = triage(result)
             if result:
                 by_scanner[name] = result
         except Exception as e:
@@ -458,15 +515,25 @@ def api_full_scan():
     # LFI — inject into all candidate parameters at once.
     _lfi_params = {p: "test" for p in fuzz_params}
 
-    _run("SQLi", _sqli)
-    _run("XSS", lambda: scan_xss(url, cookies=cookies))
-    _run("LFI", lambda: scan_lfi(url, _lfi_params, cookies=cookies))
-    _run("IDOR", lambda: scan_idor(url, cookies=cookies))
-    _run("Port Scanner", lambda: scan_ports(host, 1, 1024))
-    _run("File Upload", lambda: scan_file_upload(url, cookies=cookies))
-    _run("Directory Enumeration", lambda: scan_dirs(url, cookies=cookies))
-    _run("CSRF", lambda: scan_csrf(url, cookies=cookies))
-    _run("Auth", lambda: scan_auth(url, cookies=cookies))
+    # Every module is network-bound, so run them concurrently rather than back
+    # to back. Total wall-clock time collapses from the SUM of all modules to
+    # roughly the SINGLE slowest one. Each _run writes to its own by_scanner /
+    # errors key, so there is no shared-state contention.
+    jobs = [
+        ("SQLi", _sqli),
+        ("XSS", lambda: scan_xss(url, cookies=cookies)),
+        ("LFI", lambda: scan_lfi(url, _lfi_params, cookies=cookies)),
+        ("IDOR", lambda: scan_idor(url, cookies=cookies)),
+        ("Port Scanner", lambda: scan_ports(host, 1, 1024)),
+        ("File Upload", lambda: scan_file_upload(url, cookies=cookies)),
+        ("Directory Enumeration", lambda: scan_dirs(url, cookies=cookies)),
+        ("CSRF", lambda: scan_csrf(url, cookies=cookies)),
+        ("Auth", lambda: scan_auth(url, cookies=cookies)),
+    ]
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        for name, fn in jobs:
+            pool.submit(_run, name, fn)
+        # pool exit (__exit__) blocks until all modules finish
 
     all_findings = [f for findings in by_scanner.values() for f in findings]
 
@@ -496,22 +563,19 @@ def api_full_scan():
 
 
 @app.route("/api/report/<int:scan_id>", methods=["GET"])
-@api_auth_required
 def download_scan_report(scan_id):
     """Download (or regenerate) the PDF for a stored scan owned by the user."""
     scan = db.get_scan(scan_id)
-    if not scan or (scan["username"] != _username() and not _is_admin()):
+    if not scan or scan["username"] != _username():
         return jsonify({"error": "Scan not found"}), 404
     if not scan["findings"]:
         return jsonify({"error": "No findings to report"}), 400
 
     from flask import send_file
-    pdf_path = scan["pdf_path"]
-    if not pdf_path or not os.path.exists(pdf_path):
-        filename = f"vulnprobe_scan_{scan_id}.pdf"
-        pdf_path = os.path.join(tempfile.gettempdir(), filename)
-        generate_report(scan["target"], scan["findings"], pdf_path)
-        db.set_scan_pdf(scan_id, pdf_path)
+    # Always rebuild: notes and false alarms may have changed since last time.
+    pdf_path = os.path.join(tempfile.gettempdir(), f"vulnprobe_scan_{scan_id}.pdf")
+    generate_report(scan["target"], scan["findings"], pdf_path)
+    db.set_scan_pdf(scan_id, pdf_path)
 
     return send_file(
         pdf_path,
@@ -522,11 +586,10 @@ def download_scan_report(scan_id):
 
 
 @app.route("/api/report/<int:scan_id>", methods=["DELETE"])
-@api_auth_required
 def delete_scan_report(scan_id):
     """Delete a stored scan (and its cached PDF) owned by the current user."""
     scan = db.get_scan(scan_id)
-    if not scan or (scan["username"] != _username() and not _is_admin()):
+    if not scan or scan["username"] != _username():
         return jsonify({"error": "Scan not found"}), 404
 
     pdf_path = scan.get("pdf_path")
@@ -541,7 +604,6 @@ def delete_scan_report(scan_id):
 
 
 @app.route("/api/report", methods=["POST"])
-@api_auth_required
 def api_report():
     """Generate PDF report from findings. Body: {target_url, findings}"""
     data = request.get_json(silent=True) or {}
@@ -558,7 +620,7 @@ def api_report():
         from flask import send_file
         return send_file(output_path, as_attachment=True, download_name=filename, mimetype="application/pdf")
     except Exception as e:
-        return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+        return _failed(e)
 
 
 # ── Scanner registry (shared by the scheduler) ───────────────────────────────
@@ -577,12 +639,28 @@ SCANNER_LABELS = {
 }
 
 
+# key, short name, what it asks. Order = order on screen.
+CHECKS = [
+    ("sqli", "SQL injection", "Can input change a database query?"),
+    ("xss", "Script injection", "Does the page echo markup back unescaped?"),
+    ("lfi", "File access", "Can a parameter reach files on the server?"),
+    ("idor", "Object access", "Does changing an ID show someone else's record?"),
+    ("csrf", "Forms and headers", "Are forms and responses missing protections?"),
+    ("auth", "Default logins", "Does a well-known password still work?"),
+    ("file_upload", "File upload", "Are unsafe file types accepted?"),
+    ("dir_enum", "Exposed paths", "Are admin, backup or config paths reachable?"),
+    ("ports", "Open ports", "Which services answer on ports 1 to 1024?"),
+]
+TYPE_TO_CHECK = {
+    "SQLi": "sqli", "XSS": "xss", "LFI": "lfi", "IDOR": "idor", "CSRF": "csrf",
+    "Missing Header": "csrf", "Default Credentials": "auth", "Weak Session Token": "auth",
+    "Auth Scan Info": "auth", "File Upload": "file_upload",
+    "Directory Enumeration": "dir_enum", "Open Port": "ports",
+}
+
+
 def _normalize_findings(result):
-    result = result or []
-    for f in result:
-        if "vuln_type" not in f and "type" in f:
-            f["vuln_type"] = f["type"]
-    return result
+    return triage(result)
 
 
 def run_named_scan(scanner_key, target, params=None):
@@ -603,7 +681,7 @@ def run_named_scan(scanner_key, target, params=None):
     fuzz = list(query_params) or ([explicit] if explicit else ["id", "page", "file"])
 
     runners = {
-        "sqli": lambda: [x for p in fuzz for x in _run_sqli(target, p, "GET", cookies or {})],
+        "sqli": lambda: [x for p in fuzz for x in _run_sqli(target, p, params.get("method") or "GET", cookies or {})],
         "xss": lambda: scan_xss(target, cookies=cookies),
         "lfi": lambda: scan_lfi(target, {p: "test" for p in fuzz}, cookies=cookies),
         "idor": lambda: scan_idor(target, cookies=cookies),
@@ -615,18 +693,87 @@ def run_named_scan(scanner_key, target, params=None):
     }
 
     if scanner_key == "full":
-        findings = []
-        for fn in runners.values():
+        def _safe(fn):
             try:
-                findings.extend(_normalize_findings(fn()))
+                return _normalize_findings(fn())
             except Exception:
-                pass
+                return []
+        # Run every module concurrently (all are network-bound).
+        with ThreadPoolExecutor(max_workers=len(runners)) as pool:
+            results = list(pool.map(_safe, runners.values()))
+        findings = [f for r in results for f in r]
         return SCANNER_LABELS["full"], findings
 
     fn = runners.get(scanner_key)
     if not fn:
         raise ValueError(f"Unknown scanner: {scanner_key}")
     return SCANNER_LABELS.get(scanner_key, scanner_key), _normalize_findings(fn())
+
+
+# ── Live scan jobs ────────────────────────────────────────────────────────────
+# The Scan page starts a job, then asks for its progress twice a second.
+
+_jobs = {}
+_jobs_lock = threading.Lock()
+
+
+def _run_job(job_id, user, target, keys, params):
+    job = _jobs[job_id]
+
+    def one(key):
+        job["checks"][key] = {"state": "running"}
+        try:
+            _, found = run_named_scan(key, target, params)
+            sevs = [str(f.get("severity", "Info")).title() for f in found]
+            worst = min(sevs, key=db.SEVERITY_ORDER.index).lower() if sevs else "clear"
+            job["checks"][key] = {"state": worst, "count": len(found)}
+            return found
+        except Exception as e:
+            log.exception("check %s failed", key)
+            job["checks"][key] = {"state": "failed", "why": type(e).__name__}
+            return []
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+            findings = [f for r in pool.map(one, keys) for f in r]
+        name = "Full Scan" if len(keys) == len(CHECKS) else ", ".join(SCANNER_LABELS[k] for k in keys)
+        job["scan_id"] = db.save_scan(user, name, target, findings)
+        job["findings"] = len(findings)
+    except Exception:
+        log.exception("job failed")
+        job["error"] = "The scan could not be saved. Details are in the server log."
+    job["done"] = True
+
+
+@app.route("/api/jobs", methods=["POST"])
+def api_job_start():
+    """Start a scan in the background. Body: {url, checks:[...], cookies?, param?, method?}"""
+    data = request.get_json(silent=True) or {}
+    target = str(data.get("url", "")).strip()
+    keys = [k for k, _, _ in CHECKS if k in (data.get("checks") or [])]
+    if not host_of(target) or not target.startswith(("http://", "https://")):
+        return jsonify({"error": "Enter a full address, starting with http:// or https://"}), 400
+    if not keys:
+        return jsonify({"error": "Switch on at least one check."}), 400
+    params = {"cookies": str(data.get("cookies", "")), "param": str(data.get("param", "")),
+              "method": "POST" if str(data.get("method", "")).upper() == "POST" else "GET"}
+    job_id = uuid.uuid4().hex
+    with _jobs_lock:
+        for old in [k for k, j in _jobs.items() if j["done"]][:-20]:
+            _jobs.pop(old, None)
+        _jobs[job_id] = {"user": _username(), "done": False,
+                         "checks": {k: {"state": "waiting"} for k in keys}}
+    threading.Thread(target=_run_job, args=(job_id, _username(), target, keys, params),
+                     daemon=True).start()
+    return jsonify({"job": job_id}), 202
+
+
+@app.route("/api/jobs/<job_id>")
+def api_job_status(job_id):
+    job = _jobs.get(job_id)
+    if not job or job["user"] != _username():
+        return jsonify({"error": "That scan is no longer running."}), 404
+    return jsonify({k: v for k, v in job.items() if k != "user"})
 
 
 # ── Scheduler engine ──────────────────────────────────────────────────────────
@@ -669,6 +816,8 @@ def run_due_scheduled_scans():
     now = _sched_now()
     for sched in db.get_due_scheduled_scans(now):
         try:
+            if not in_scope(sched["target"], sched["username"]):
+                raise PermissionError("target is no longer on the permitted list")
             label, findings = run_named_scan(sched["scanner"], sched["target"], sched["params"])
             pdf_path = None
             if findings:
@@ -719,22 +868,37 @@ def start_scheduler():
 
 # ── Scheduler routes ──────────────────────────────────────────────────────────
 
+def _week(scheduled):
+    """The next seven days in local time, each with the scans that will run then."""
+    today = datetime.now().date()
+    days = [{"date": today + timedelta(days=i), "runs": []} for i in range(7)]
+    for s in scheduled:
+        if s["status"] != "active":
+            continue
+        first = datetime.strptime(s["next_run"], SCHED_FMT).replace(tzinfo=timezone.utc).astimezone()
+        every = {"daily": 1, "weekly": 7}.get(s["frequency"], 9999)     # "once" never comes round again
+        for day in days:
+            ahead = (day["date"] - first.date()).days
+            if ahead >= 0 and ahead % every == 0:
+                day["runs"].append({"time": first.strftime("%H:%M"), "target": s["target"],
+                                    "check": SCANNER_LABELS.get(s["scanner"], s["scanner"])})
+    for day in days:
+        day["runs"].sort(key=lambda r: r["time"])
+    return days
+
+
 @app.route("/scheduler")
-@login_required
 def scheduler_page():
-    username = _username()
-    scheduled = db.get_scheduled_scans(None if _is_admin() else username)
+    scheduled = db.get_scheduled_scans(_username())
     return render_template(
         "scheduler.html",
-        username=username,
-        is_admin=_is_admin(),
+        week=_week(scheduled),
         scheduled=scheduled,
         scanner_labels=SCANNER_LABELS,
     )
 
 
 @app.route("/scheduler/create", methods=["POST"])
-@login_required
 def scheduler_create():
     target = request.form.get("target", "").strip()
     scanner = request.form.get("scanner", "full").strip()
@@ -747,6 +911,10 @@ def scheduler_create():
         flash("Invalid schedule — check target, scanner, and frequency.")
         return redirect(url_for("scheduler_page"))
 
+    if not in_scope(target, _username()):
+        flash(f"{host_of(target) or 'That address'} is not on your list of permitted targets. Add it on the Scan page first.")
+        return redirect(url_for("scheduler_page"))
+
     db.create_scheduled_scan(
         _username(), target, scanner, frequency,
         _parse_first_run(first_run), {"cookies": cookies, "param": param},
@@ -755,10 +923,9 @@ def scheduler_create():
 
 
 @app.route("/scheduler/<int:sched_id>/<action>", methods=["POST"])
-@login_required
 def scheduler_action(sched_id, action):
     sched = db.get_scheduled_scan(sched_id)
-    if not sched or (sched["username"] != _username() and not _is_admin()):
+    if not sched or sched["username"] != _username():
         abort(404)
 
     if action == "pause":
@@ -778,7 +945,6 @@ def scheduler_action(sched_id, action):
 # ── Trend / export / settings / notifications ─────────────────────────────────
 
 @app.route("/api/trend")
-@api_auth_required
 def api_trend():
     """Last 30 days of scan activity for the current user, grouped by date."""
     username = _username()
@@ -806,7 +972,6 @@ def api_trend():
 
 
 @app.route("/api/export/csv")
-@api_auth_required
 def api_export_csv():
     """All of the current user's scans as a downloadable CSV."""
     username = _username()
@@ -834,35 +999,34 @@ def api_export_csv():
 
 
 @app.route("/settings")
-@login_required
 def settings_page():
     username = _username()
     key_row = db.get_api_key_for_user(username)
     return render_template(
         "settings.html",
-        username=username,
-        api_key=(key_row["key"] if key_row else None),
+        scope=db.get_scope(username),
+        new_key=session.pop("new_key", None),
+        has_key=bool(key_row),
         key_created=(key_row["created_at"] if key_row else None),
         key_last_used=(key_row["last_used"] if key_row else None),
     )
 
 
 @app.route("/settings/key/generate", methods=["POST"])
-@login_required
 def settings_generate_key():
-    db.create_api_key(_username(), "vp_" + secrets.token_urlsafe(32))
-    return redirect(url_for("settings_page"))
+    key = "vp_" + secrets.token_urlsafe(32)
+    db.create_api_key(_username(), key)         # only a hash is stored
+    session["new_key"] = key                    # shown once, on the next page
+    return redirect(url_for("settings_page") + "#keys")
 
 
 @app.route("/settings/key/revoke", methods=["POST"])
-@login_required
 def settings_revoke_key():
     db.revoke_api_key(_username())
-    return redirect(url_for("settings_page"))
+    return redirect(url_for("settings_page") + "#keys")
 
 
 @app.route("/api/notifications")
-@api_auth_required
 def api_notifications():
     username = _username()
     unread = db.get_unread_notifications(username)
@@ -873,14 +1037,12 @@ def api_notifications():
 
 
 @app.route("/api/notifications/<int:notif_id>/read", methods=["POST"])
-@api_auth_required
 def api_notification_read(notif_id):
     db.mark_notification_read(notif_id, _username())
     return jsonify({"status": "ok"})
 
 
 @app.route("/api/notifications/read-all", methods=["POST"])
-@api_auth_required
 def api_notifications_read_all():
     db.mark_all_notifications_read(_username())
     return jsonify({"status": "ok"})
@@ -891,13 +1053,12 @@ def api_notifications_read_all():
 def _load_owned_scan(scan_id):
     """Return a scan dict the current user may modify, or (None, error response)."""
     scan = db.get_scan(scan_id)
-    if not scan or (scan["username"] != _username() and not _is_admin()):
+    if not scan or scan["username"] != _username():
         return None, (jsonify({"error": "Scan not found"}), 404)
     return scan, None
 
 
 @app.route("/api/report/<int:scan_id>/finding/<int:finding_index>/false-positive", methods=["PATCH"])
-@api_auth_required
 def api_toggle_false_positive(scan_id, finding_index):
     scan, err = _load_owned_scan(scan_id)
     if err:
@@ -918,7 +1079,6 @@ def api_toggle_false_positive(scan_id, finding_index):
 
 
 @app.route("/api/report/<int:scan_id>/finding/<int:finding_index>/note", methods=["PATCH"])
-@api_auth_required
 def api_save_note(scan_id, finding_index):
     data = request.get_json(silent=True) or {}
     note = str(data.get("note", "")).strip()
@@ -955,12 +1115,19 @@ def _run_sqli(url, param, method, cookies):
     scan_sqli() returns a bool and prints to stdout.  We wrap it to
     produce list-of-dict findings compatible with the other modules.
     """
-    import io
-    from contextlib import redirect_stdout
-
     buf = io.StringIO()
-    with redirect_stdout(buf):
-        vulnerable = scan_sqli(url, param, method=method, cookies=cookies)
+    # Per-thread capture (see _ThreadLocalStdout): safe to run concurrently with
+    # the other scanner modules during a Full Scan.
+    if isinstance(sys.stdout, _ThreadLocalStdout):
+        sys.stdout.register(buf)
+        try:
+            vulnerable = scan_sqli(url, param, method=method, cookies=cookies)
+        finally:
+            sys.stdout.unregister()
+    else:
+        from contextlib import redirect_stdout
+        with redirect_stdout(buf):
+            vulnerable = scan_sqli(url, param, method=method, cookies=cookies)
 
     output = buf.getvalue()
     findings = []
@@ -1004,4 +1171,5 @@ if __name__ == "__main__":
     # use_reloader=False so the BackgroundScheduler runs in a single process
     # (the reloader would otherwise spawn a duplicate scheduler).
     start_scheduler()
-    app.run(debug=True, host="127.0.0.1", port=5000, use_reloader=False)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(debug=False, host="127.0.0.1", port=port, use_reloader=False)

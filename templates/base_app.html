@@ -1,0 +1,40 @@
+{% set ep = request.endpoint or '' %}
+{% set here = {'report_detail': 'reports'}.get(ep, ep) %}
+{% set sets = [
+  [('dashboard', 'Overview'), ('index', 'Scan'), ('reports', 'Reports')],
+  [('defence.mail_page', 'Mail'), ('defence.links_page', 'Links'), ('defence.files_page', 'Files'), ('defence.passwords_page', 'Passwords'), ('defence.logs_page', 'Logs'), ('defence.signals_page', 'Signals'), ('defence.code_page', 'Code')],
+  [('defence.viva_page', 'Viva')]] %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf" content="{{ csrf_token() }}">
+  <title>{% block title %}VulnProbe{% endblock %}</title>
+  <link rel="icon" href="/favicon.ico">
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/BigShoulders-Bold.woff') }}" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/NationalPark-Regular.woff') }}" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vp.css') }}">
+</head>
+<body>
+<header class="rail" id="rail">
+  <a class="brand" href="{{ url_for('landing') }}"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>VulnProbe</a>
+  <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">
+    {% for set in sets %}<div class="set">{% for e, name in set %}<a href="{{ url_for(e) }}"{% if here == e %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</div>{% endfor %}
+    <div class="set low">
+      <details class="pop"><summary>Alerts<span class="count" id="note-count" hidden></span></summary><div id="notes"></div></details>
+      {% for e, name in [('scheduler_page', 'Schedule'), ('settings_page', 'Settings'), ('help_page', 'Help')] %}<a href="{{ url_for(e) }}"{% if here == e %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+      <button id="theme" type="button">Light colours</button>
+    </div>
+  </nav>
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}<p class="msg {{ 'ok' if c == 'success' }}" role="status">{{ m }}</p>{% endfor %}{% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

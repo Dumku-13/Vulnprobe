@@ -1,0 +1,3 @@
+{% macro sevs(summary) %}<span class="sevs">{% for s in ['Critical','High','Medium','Low','Info'] if summary.get(s) %}<span class="sev {{ s|lower }} num" title="{{ summary[s] }} {{ s|lower }}">{{ summary[s] }}<span class="sr"> {{ s }}</span></span>{% else %}<span class="sev clear">Clear</span>{% endfor %}</span>{% endmacro %}
+{# Stored in UTC. ui.js rewrites it in the reader's own time zone. #}
+{% macro when(t) %}{% if t %}<time datetime="{{ t }}{{ '' if '+' in t or 'Z' in t else 'Z' }}">{{ t[:10] }} {{ t[11:16] }} UTC</time>{% endif %}{% endmacro %}

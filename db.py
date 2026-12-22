@@ -1,23 +1,18 @@
 """
-db.py — VulnProbe SQLite persistence layer
+db.py - VulnProbe SQLite persistence layer. The only file that talks to SQLite.
 
-Owns the SQLite connection and schema. Two tables:
-
-    users  — credentials (bcrypt hashes), migrated from users.json on first init
-    scans  — one row per scan run (findings stored as JSON, plus pdf path + timestamp)
-
-Auth helpers (verify/create) live in auth.py and call into this module so the
-import signatures used by app.py and seed_user.py stay unchanged.
+Every row carries a username. There are no accounts any more, so it is always
+db.owner(); the column stays because older databases were written with it.
 """
 
+import hashlib
 import os
 import json
 import sqlite3
 from datetime import datetime, timezone
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(SCRIPT_DIR, "vulnprobe.db")
-USERS_JSON = os.path.join(SCRIPT_DIR, "users.json")
+DB_PATH = os.environ.get("VULNPROBE_DB") or os.path.join(SCRIPT_DIR, "vulnprobe.db")
 
 SEVERITY_ORDER = ["Critical", "High", "Medium", "Low", "Info"]
 
@@ -36,7 +31,7 @@ def get_conn() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Create tables if missing and migrate users.json on first run."""
+    """Create tables if missing."""
     with get_conn() as conn:
         conn.execute(
             """
@@ -45,7 +40,7 @@ def init_db() -> None:
                 username      TEXT    UNIQUE NOT NULL,
                 email         TEXT,
                 password_hash TEXT    NOT NULL,
-                role          TEXT    NOT NULL DEFAULT 'admin',
+                role          TEXT    NOT NULL DEFAULT 'user',
                 created_at    TEXT    NOT NULL
             )
             """
@@ -118,7 +113,27 @@ def init_db() -> None:
             "ON notifications (username, read, created_at DESC)"
         )
 
-    _migrate_users_json()
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS scope (
+                id INTEGER PRIMARY KEY, username TEXT NOT NULL, host TEXT NOT NULL,
+                basis TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (username, host));
+            CREATE TABLE IF NOT EXISTS mail_samples (
+                id INTEGER PRIMARY KEY, username TEXT NOT NULL, sender TEXT, subject TEXT,
+                signals TEXT NOT NULL, label INTEGER NOT NULL, created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS viva (
+                id INTEGER PRIMARY KEY, username TEXT NOT NULL, question TEXT NOT NULL,
+                score REAL NOT NULL, created_at TEXT NOT NULL);
+            """
+        )
+        # API keys used to be stored readable. Replace any that remain with a hash.
+        for r in conn.execute("SELECT id, key FROM api_keys WHERE substr(key, 1, 3) = 'vp_'").fetchall():
+            conn.execute("UPDATE api_keys SET key = ? WHERE id = ?", (_hash_key(r["key"]), r["id"]))
+
+
+def _hash_key(key: str) -> str:
+    """SHA-256 is enough here: keys are 256 random bits, so there is nothing to guess."""
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 def _ensure_user_columns(conn) -> None:
@@ -130,63 +145,17 @@ def _ensure_user_columns(conn) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
 
 
-def _migrate_users_json() -> None:
-    """If the users table is empty and users.json exists, import it once."""
+# ── Owner ─────────────────────────────────────────────────────────────────────
+
+def owner() -> str:
+    """The one name everything is saved under.
+
+    VulnProbe used to have accounts. The users table is kept so that scans saved
+    by the old admin account still show up; a new install is simply 'local'."""
     with get_conn() as conn:
-        count = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
-        if count:
-            return
-        if not os.path.exists(USERS_JSON):
-            return
-        try:
-            with open(USERS_JSON, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return
-        for username, rec in data.items():
-            conn.execute(
-                "INSERT OR IGNORE INTO users (username, password_hash, role, created_at) "
-                "VALUES (?, ?, ?, ?)",
-                (
-                    username,
-                    rec.get("password_hash", ""),
-                    rec.get("role", "admin"),
-                    _now(),
-                ),
-            )
-
-
-# ── Users ─────────────────────────────────────────────────────────────────────
-
-def get_user(username: str):
-    """Return the user row (sqlite3.Row) or None."""
-    with get_conn() as conn:
-        return conn.execute(
-            "SELECT * FROM users WHERE username = ?", (username,)
-        ).fetchone()
-
-
-def add_user(username: str, password_hash: str, role: str = "admin", email: str = None) -> None:
-    """Insert or replace a user record."""
-    with get_conn() as conn:
-        conn.execute(
-            "INSERT INTO users (username, email, password_hash, role, created_at) "
-            "VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT(username) DO UPDATE SET "
-            "email = excluded.email, password_hash = excluded.password_hash, "
-            "role = excluded.role",
-            (username, email, password_hash, role, _now()),
-        )
-
-
-def all_users() -> dict:
-    """Return users as {username: {password_hash, role}} (users.json shape)."""
-    with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM users").fetchall()
-    return {
-        r["username"]: {"password_hash": r["password_hash"], "role": r["role"]}
-        for r in rows
-    }
+        row = conn.execute("SELECT username FROM users "
+                           "ORDER BY role = 'admin' DESC, id LIMIT 1").fetchone()
+    return row["username"] if row else "local"
 
 
 # ── Scans ─────────────────────────────────────────────────────────────────────
@@ -437,7 +406,7 @@ def create_api_key(username: str, key: str) -> int:
         conn.execute("DELETE FROM api_keys WHERE username = ?", (username,))
         cur = conn.execute(
             "INSERT INTO api_keys (username, key, created_at) VALUES (?, ?, ?)",
-            (username, key, _now()),
+            (username, _hash_key(key), _now()),
         )
         return cur.lastrowid
 
@@ -450,20 +419,12 @@ def get_api_key_for_user(username: str):
         ).fetchone()
 
 
-def get_user_by_api_key(key: str):
-    """Return the user row owning *key*, or None."""
+def use_api_key(key: str) -> bool:
+    """True if *key* is valid. Also records when it was last used."""
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT u.* FROM api_keys k JOIN users u ON u.username = k.username "
-            "WHERE k.key = ?",
-            (key,),
-        ).fetchone()
-    return row
-
-
-def touch_api_key(key: str) -> None:
-    with get_conn() as conn:
-        conn.execute("UPDATE api_keys SET last_used = ? WHERE key = ?", (_now(), key))
+        cur = conn.execute("UPDATE api_keys SET last_used = ? WHERE key = ? AND username = ?",
+                           (_now(), _hash_key(key), owner()))
+        return cur.rowcount > 0
 
 
 def revoke_api_key(username: str) -> None:
@@ -518,7 +479,48 @@ def mark_all_notifications_read(username: str) -> None:
         )
 
 
-def get_role(username: str) -> str:
-    """Convenience: role for a username ('user' if unknown)."""
-    user = get_user(username)
-    return (user["role"] if user else "user") or "user"
+# ── Permitted targets, labelled mail, viva scores ─────────────────────────────
+
+def get_scope(username: str) -> list:
+    with get_conn() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM scope WHERE username = ? ORDER BY host", (username,))]
+
+
+def add_scope(username: str, host: str, basis: str) -> None:
+    with get_conn() as conn:
+        conn.execute("INSERT OR REPLACE INTO scope (username, host, basis, created_at) "
+                     "VALUES (?, ?, ?, ?)", (username, host, basis, _now()))
+
+
+def remove_scope(username: str, scope_id: int) -> None:
+    with get_conn() as conn:
+        conn.execute("DELETE FROM scope WHERE id = ? AND username = ?", (scope_id, username))
+
+
+def add_mail_sample(username, sender, subject, signals, label) -> None:
+    with get_conn() as conn:
+        conn.execute("INSERT INTO mail_samples (username, sender, subject, signals, label, created_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?)",
+                     (username, sender[:200], subject[:200], json.dumps(sorted(signals)), int(label), _now()))
+
+
+def get_mail_samples(username: str) -> list:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM mail_samples WHERE username = ? ORDER BY id",
+                            (username,)).fetchall()
+    return [(set(json.loads(r["signals"])), r["label"]) for r in rows]
+
+
+def add_viva(username: str, question: str, score: float) -> None:
+    with get_conn() as conn:
+        conn.execute("INSERT INTO viva (username, question, score, created_at) VALUES (?, ?, ?, ?)",
+                     (username, question, score, _now()))
+
+
+def get_viva(username: str) -> dict:
+    """question id -> latest score"""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT question, score FROM viva WHERE username = ? ORDER BY id",
+                            (username,)).fetchall()
+    return {r["question"]: r["score"] for r in rows}

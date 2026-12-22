@@ -1,0 +1,1834 @@
+[
+ {
+  "id": "ai",
+  "topic": "Your project",
+  "q": "Did you write this yourself, or did an AI?",
+  "points": [
+   {
+    "t": "Say plainly that you used an AI assistant to write code",
+    "k": [
+     "ai",
+     "claude",
+     "assistant"
+    ]
+   },
+   {
+    "t": "Name the decisions that were yours: scope, features, what to measure",
+    "k": [
+     "decid",
+     "decision",
+     "chose",
+     "scope"
+    ]
+   },
+   {
+    "t": "Offer to explain or change any function on the spot",
+    "k": [
+     "explain",
+     "change",
+     "show you",
+     "walk"
+    ]
+   },
+   {
+    "t": "Point to work only you did: labelled mail, notes, experiments you ran",
+    "k": [
+     "label",
+     "notes",
+     "experiment",
+     "measured"
+    ]
+   }
+  ],
+  "follow": "Open any file and change its behaviour in front of me.",
+  "where": ""
+ },
+ {
+  "id": "why",
+  "topic": "Your project",
+  "q": "Burp Suite, ZAP and sqlmap already exist. Why build this?",
+  "points": [
+   {
+    "t": "It is for learning and explaining, not for beating them",
+    "k": [
+     "learn",
+     "understand",
+     "explain",
+     "teach"
+    ]
+   },
+   {
+    "t": "Every result shows its evidence and how far to trust it",
+    "k": [
+     "evidence",
+     "confidence",
+     "trust"
+    ]
+   },
+   {
+    "t": "It links a finding to the source line that causes it",
+    "k": [
+     "source",
+     "line",
+     "cause"
+    ]
+   },
+   {
+    "t": "Admit what they do better: crawling, coverage, maintenance",
+    "k": [
+     "better",
+     "crawl",
+     "coverage",
+     "limit"
+    ]
+   }
+  ],
+  "follow": "Name one thing ZAP finds that yours can't.",
+  "where": ""
+ },
+ {
+  "id": "arch",
+  "topic": "Your project",
+  "q": "Walk me through what happens after I press Run.",
+  "points": [
+   {
+    "t": "The browser posts the address and chosen checks to /api/jobs",
+    "k": [
+     "post",
+     "api/jobs",
+     "request"
+    ]
+   },
+   {
+    "t": "The server checks that it came from this computer, then the CSRF token, then permitted targets",
+    "k": [
+     "csrf",
+     "permitted",
+     "scope",
+     "local",
+     "this computer"
+    ]
+   },
+   {
+    "t": "Checks run in parallel threads, because they mostly wait on the network",
+    "k": [
+     "thread",
+     "parallel",
+     "concurrent"
+    ]
+   },
+   {
+    "t": "The page polls for progress; results are merged, rated and saved to SQLite",
+    "k": [
+     "poll",
+     "sqlite",
+     "save",
+     "database"
+    ]
+   }
+  ],
+  "follow": "Python has the GIL. Why do threads still help here?",
+  "where": "app.py:_run_job"
+ },
+ {
+  "id": "gil",
+  "topic": "Your project",
+  "q": "Python has a global interpreter lock. Why is a threaded scan still faster?",
+  "points": [
+   {
+    "t": "Only one thread runs Python bytecode at a time",
+    "k": [
+     "one thread",
+     "bytecode",
+     "one at a time"
+    ]
+   },
+   {
+    "t": "The lock is released while waiting for the network",
+    "k": [
+     "release",
+     "wait",
+     "i/o",
+     "io",
+     "network"
+    ]
+   },
+   {
+    "t": "So waiting overlaps, and total time is near the slowest check",
+    "k": [
+     "slowest",
+     "overlap",
+     "same time"
+    ]
+   },
+   {
+    "t": "CPU-heavy work such as the FFT would not speed up this way",
+    "k": [
+     "cpu",
+     "fft",
+     "process"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "triage",
+  "topic": "Your project",
+  "q": "How do you deal with false positives?",
+  "points": [
+   {
+    "t": "Findings are rated strong or check, based on the evidence",
+    "k": [
+     "strong",
+     "check",
+     "rate",
+     "confidence"
+    ]
+   },
+   {
+    "t": "Example: a crash is not proof of SQL injection, a database error message is",
+    "k": [
+     "500",
+     "crash",
+     "error message"
+    ]
+   },
+   {
+    "t": "Repeats of the same problem are merged",
+    "k": [
+     "merge",
+     "duplicate",
+     "repeat"
+    ]
+   },
+   {
+    "t": "A person makes the final call and can mark false alarms",
+    "k": [
+     "person",
+     "human",
+     "manual",
+     "mark"
+    ]
+   }
+  ],
+  "follow": "Would you rather miss a bug or raise a false alarm?",
+  "where": "triage.py:judge"
+ },
+ {
+  "id": "limits",
+  "topic": "Your project",
+  "q": "What are the biggest weaknesses of your tool?",
+  "points": [
+   {
+    "t": "It tests only the page it is given; there is no crawler",
+    "k": [
+     "crawl",
+     "only the page",
+     "one page"
+    ]
+   },
+   {
+    "t": "Code review stays inside one function",
+    "k": [
+     "one function",
+     "between functions",
+     "inside"
+    ]
+   },
+   {
+    "t": "Beacon results come from synthetic traffic",
+    "k": [
+     "synthetic",
+     "simulated",
+     "made-up"
+    ]
+   },
+   {
+    "t": "A clean scan does not prove a site is secure",
+    "k": [
+     "prove",
+     "guarantee",
+     "not mean"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "sqli",
+  "topic": "Web security",
+  "q": "What is SQL injection, and what is the root cause?",
+  "points": [
+   {
+    "t": "User input is joined into the query text",
+    "k": [
+     "concat",
+     "join",
+     "string",
+     "f-string",
+     "format"
+    ]
+   },
+   {
+    "t": "The database can't tell data from commands",
+    "k": [
+     "data",
+     "command",
+     "code"
+    ]
+   },
+   {
+    "t": "The consequence: reading, changing or bypassing login",
+    "k": [
+     "read",
+     "login",
+     "bypass",
+     "delete",
+     "steal"
+    ]
+   },
+   {
+    "t": "The fix is a parameterised query",
+    "k": [
+     "parameter",
+     "prepared",
+     "placeholder"
+    ]
+   }
+  ],
+  "follow": "Why is removing quote characters not good enough?",
+  "where": ""
+ },
+ {
+  "id": "param",
+  "topic": "Web security",
+  "q": "How does a parameterised query stop injection?",
+  "points": [
+   {
+    "t": "The query's structure is parsed first, with placeholders",
+    "k": [
+     "parse",
+     "structure",
+     "compiled",
+     "first"
+    ]
+   },
+   {
+    "t": "Values are sent separately and only ever treated as data",
+    "k": [
+     "separate",
+     "data",
+     "never"
+    ]
+   },
+   {
+    "t": "So a quote in the value has no special meaning",
+    "k": [
+     "quote",
+     "special",
+     "meaning"
+    ]
+   },
+   {
+    "t": "Table and column names can't be parameters; use an allowlist",
+    "k": [
+     "table",
+     "column",
+     "allowlist",
+     "whitelist"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "xss",
+  "topic": "Web security",
+  "q": "What are the three kinds of XSS, and how do you prevent them?",
+  "points": [
+   {
+    "t": "Reflected: comes back in the same response",
+    "k": [
+     "reflected"
+    ]
+   },
+   {
+    "t": "Stored: saved and shown to other people",
+    "k": [
+     "stored",
+     "persistent"
+    ]
+   },
+   {
+    "t": "DOM-based: created by the page's own script",
+    "k": [
+     "dom"
+    ]
+   },
+   {
+    "t": "Escape output for its context, with CSP as a second layer",
+    "k": [
+     "escap",
+     "encod",
+     "csp",
+     "content-security"
+    ]
+   }
+  ],
+  "follow": "Jinja escapes by default. How does the practice site still have XSS?",
+  "where": ""
+ },
+ {
+  "id": "csrf",
+  "topic": "Web security",
+  "q": "What is CSRF, and why do tokens stop it?",
+  "points": [
+   {
+    "t": "Another site makes the victim's browser send a request",
+    "k": [
+     "another site",
+     "other site",
+     "browser",
+     "hostile"
+    ]
+   },
+   {
+    "t": "Cookies are attached automatically, so it looks genuine",
+    "k": [
+     "cookie",
+     "automatic"
+    ]
+   },
+   {
+    "t": "The attacker's page can't read the token, so can't include it",
+    "k": [
+     "token",
+     "can't read",
+     "cannot read",
+     "same-origin"
+    ]
+   },
+   {
+    "t": "SameSite cookies are a second layer",
+    "k": [
+     "samesite"
+    ]
+   }
+  ],
+  "follow": "Why are requests that use an API key exempt in your app?",
+  "where": "access.py:_check_csrf"
+ },
+ {
+  "id": "idor",
+  "topic": "Web security",
+  "q": "What is IDOR, and does using random IDs fix it?",
+  "points": [
+   {
+    "t": "The server returns an object without checking who is asking",
+    "k": [
+     "without check",
+     "authoriz",
+     "authoris",
+     "permission",
+     "who"
+    ]
+   },
+   {
+    "t": "Changing the ID shows someone else's data",
+    "k": [
+     "chang",
+     "someone else",
+     "other user"
+    ]
+   },
+   {
+    "t": "The fix is an ownership check on every request",
+    "k": [
+     "owner",
+     "every request",
+     "server-side"
+    ]
+   },
+   {
+    "t": "Random IDs only make guessing harder; they are not access control",
+    "k": [
+     "random",
+     "guess",
+     "uuid",
+     "harder"
+    ]
+   }
+  ],
+  "follow": "Your app has one owner. What would have to change if you added accounts?",
+  "where": "app.py:_load_owned_scan"
+ },
+ {
+  "id": "authz",
+  "topic": "Web security",
+  "q": "What is the difference between authentication and authorisation?",
+  "points": [
+   {
+    "t": "Authentication: proving who you are",
+    "k": [
+     "who you are",
+     "identity",
+     "prove"
+    ]
+   },
+   {
+    "t": "Authorisation: what you may do",
+    "k": [
+     "allowed",
+     "may do",
+     "permission",
+     "access"
+    ]
+   },
+   {
+    "t": "Example: logging in versus opening the admin page",
+    "k": [
+     "admin",
+     "example",
+     "login"
+    ]
+   },
+   {
+    "t": "Broken access control is first in the OWASP Top 10 for 2025",
+    "k": [
+     "owasp",
+     "first",
+     "top 10"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "headers",
+  "topic": "Web security",
+  "q": "What does a Content-Security-Policy do, and what is yours?",
+  "points": [
+   {
+    "t": "Tells the browser where scripts and other content may load from",
+    "k": [
+     "script",
+     "load",
+     "source"
+    ]
+   },
+   {
+    "t": "Limits the damage if XSS gets through",
+    "k": [
+     "xss",
+     "damage",
+     "layer"
+    ]
+   },
+   {
+    "t": "Yours allows scripts only from its own origin, none inline",
+    "k": [
+     "self",
+     "inline",
+     "own origin"
+    ]
+   },
+   {
+    "t": "frame-ancestors none blocks clickjacking",
+    "k": [
+     "frame",
+     "clickjack"
+    ]
+   }
+  ],
+  "follow": "Why did you still allow inline styles?",
+  "where": "access.py:_headers"
+ },
+ {
+  "id": "ssrf",
+  "topic": "Web security",
+  "q": "Your server fetches addresses users type. What could go wrong?",
+  "points": [
+   {
+    "t": "This is server-side request forgery (SSRF)",
+    "k": [
+     "ssrf",
+     "server-side"
+    ]
+   },
+   {
+    "t": "It could be used to reach internal systems or scan strangers",
+    "k": [
+     "internal",
+     "metadata",
+     "stranger",
+     "others"
+    ]
+   },
+   {
+    "t": "Hosts are refused unless a permission is recorded",
+    "k": [
+     "permitted",
+     "scope",
+     "allowlist",
+     "refus"
+    ]
+   },
+   {
+    "t": "Remaining gap: redirects or DNS changes to another host",
+    "k": [
+     "redirect",
+     "dns"
+    ]
+   }
+  ],
+  "follow": "How would you close that remaining gap?",
+  "where": "access.py:in_scope"
+ },
+ {
+  "id": "bcrypt",
+  "topic": "Passwords and crypto",
+  "q": "Why bcrypt and not SHA-256 for passwords?",
+  "points": [
+   {
+    "t": "SHA-256 is built to be fast, which helps guessing",
+    "k": [
+     "fast",
+     "guess",
+     "brute"
+    ]
+   },
+   {
+    "t": "bcrypt is slow on purpose, with an adjustable cost",
+    "k": [
+     "slow",
+     "cost",
+     "work factor",
+     "rounds"
+    ]
+   },
+   {
+    "t": "A random salt per user defeats precomputed tables",
+    "k": [
+     "salt",
+     "rainbow",
+     "precomputed"
+    ]
+   },
+   {
+    "t": "Hashing is one-way; encryption is reversible",
+    "k": [
+     "one-way",
+     "revers"
+    ]
+   }
+  ],
+  "follow": "Then why do you use SHA-256 for API keys?",
+  "where": ""
+ },
+ {
+  "id": "apikey",
+  "topic": "Passwords and crypto",
+  "q": "You store API keys with plain SHA-256. Isn't that a mistake?",
+  "points": [
+   {
+    "t": "Slow hashes protect secrets that people choose",
+    "k": [
+     "people",
+     "choose",
+     "weak",
+     "human"
+    ]
+   },
+   {
+    "t": "These keys are 256 random bits, so guessing is hopeless",
+    "k": [
+     "random",
+     "256",
+     "entropy"
+    ]
+   },
+   {
+    "t": "A fast hash also lets the server look the key up directly",
+    "k": [
+     "look",
+     "index",
+     "direct"
+    ]
+   },
+   {
+    "t": "A leaked database still doesn't reveal the keys",
+    "k": [
+     "leak",
+     "database",
+     "reveal"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "db.py:_hash_key"
+ },
+ {
+  "id": "session",
+  "topic": "Passwords and crypto",
+  "q": "Where does Flask store the session, and could a user edit it?",
+  "points": [
+   {
+    "t": "Flask keeps it in a cookie on the browser",
+    "k": [
+     "cookie",
+     "browser",
+     "client"
+    ]
+   },
+   {
+    "t": "It is signed, not encrypted: readable but not changeable",
+    "k": [
+     "sign",
+     "readable",
+     "not encrypted"
+    ]
+   },
+   {
+    "t": "The signature depends on SECRET_KEY",
+    "k": [
+     "secret"
+    ]
+   },
+   {
+    "t": "HttpOnly hides it from scripts, SameSite limits cross-site use",
+    "k": [
+     "httponly",
+     "samesite"
+    ]
+   }
+  ],
+  "follow": "What happens if SECRET_KEY leaks?",
+  "where": "app.py:_secret_key"
+ },
+ {
+  "id": "nologin",
+  "topic": "Web security",
+  "q": "Your app has no login. What stops someone else from using it?",
+  "points": [
+   {
+    "t": "It listens on 127.0.0.1, so other machines can't connect",
+    "k": [
+     "127.0.0.1",
+     "localhost",
+     "loopback",
+     "listen",
+     "bind"
+    ]
+   },
+   {
+    "t": "A hostile page in the same browser could still try, so changes need a CSRF token",
+    "k": [
+     "csrf",
+     "token",
+     "same browser",
+     "another site"
+    ]
+   },
+   {
+    "t": "The Host header is checked, which stops DNS rebinding",
+    "k": [
+     "host header",
+     "rebind",
+     "dns"
+    ]
+   },
+   {
+    "t": "Anyone who can use this computer can use it too, so it isn't fit for a shared server",
+    "k": [
+     "shared",
+     "same computer",
+     "anyone",
+     "limit"
+    ]
+   }
+  ],
+  "follow": "What would you add before putting it on a server for a whole team?",
+  "where": "access.py:_local_only"
+ },
+ {
+  "id": "tls",
+  "topic": "Passwords and crypto",
+  "q": "What does HTTPS protect, and what does it not?",
+  "points": [
+   {
+    "t": "Encrypts traffic between browser and server",
+    "k": [
+     "encrypt"
+    ]
+   },
+   {
+    "t": "Detects tampering, and the certificate identifies the domain",
+    "k": [
+     "tamper",
+     "integrity",
+     "certificate",
+     "identity"
+    ]
+   },
+   {
+    "t": "Does not make the site honest: phishing sites use HTTPS too",
+    "k": [
+     "phish",
+     "honest",
+     "trust"
+    ]
+   },
+   {
+    "t": "Does not fix bugs in the application",
+    "k": [
+     "sql",
+     "bug",
+     "application",
+     "xss"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "spf",
+  "topic": "Phishing",
+  "q": "Explain SPF, DKIM and DMARC.",
+  "points": [
+   {
+    "t": "SPF: which servers may send mail for a domain",
+    "k": [
+     "spf",
+     "servers",
+     "ip"
+    ]
+   },
+   {
+    "t": "DKIM: a signature over the message, checked with a key in DNS",
+    "k": [
+     "dkim",
+     "signature",
+     "sign"
+    ]
+   },
+   {
+    "t": "DMARC: ties these to the visible From address and sets a policy",
+    "k": [
+     "dmarc",
+     "policy",
+     "align",
+     "from"
+    ]
+   },
+   {
+    "t": "All three can pass for a scammer's own domain",
+    "k": [
+     "own domain",
+     "scammer",
+     "still",
+     "attacker"
+    ]
+   }
+  ],
+  "follow": "A message passes all three. Is it safe?",
+  "where": ""
+ },
+ {
+  "id": "look",
+  "topic": "Phishing",
+  "q": "How do you detect that paypa1.com imitates paypal.com?",
+  "points": [
+   {
+    "t": "Reduce both names to what the eye sees, then compare",
+    "k": [
+     "skeleton",
+     "eye",
+     "looks",
+     "similar",
+     "replace"
+    ]
+   },
+   {
+    "t": "Edit distance catches one-letter changes",
+    "k": [
+     "edit distance",
+     "levenshtein",
+     "one letter",
+     "one character"
+    ]
+   },
+   {
+    "t": "Punycode is decoded to reveal foreign letters",
+    "k": [
+     "punycode",
+     "xn--",
+     "unicode",
+     "cyrillic"
+    ]
+   },
+   {
+    "t": "Compare the registrable domain, not the whole host",
+    "k": [
+     "registrable",
+     "domain",
+     "subdomain"
+    ]
+   }
+  ],
+  "follow": "Why are names under five letters skipped?",
+  "where": "mail_guard.py:lookalike"
+ },
+ {
+  "id": "lev",
+  "topic": "Phishing",
+  "q": "How does the edit distance function work?",
+  "points": [
+   {
+    "t": "Fills a table comparing every prefix of both words",
+    "k": [
+     "table",
+     "matrix",
+     "prefix",
+     "grid"
+    ]
+   },
+   {
+    "t": "Each cell takes the cheapest of insert, delete or replace",
+    "k": [
+     "insert",
+     "delete",
+     "replace",
+     "minimum",
+     "cheapest"
+    ]
+   },
+   {
+    "t": "Damerau's version also counts swapping neighbours",
+    "k": [
+     "swap",
+     "transpos",
+     "damerau"
+    ]
+   },
+   {
+    "t": "Cost is length times length",
+    "k": [
+     "length",
+     "n*m",
+     "quadratic",
+     "o("
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "mail_guard.py:edit_distance"
+ },
+ {
+  "id": "logit",
+  "topic": "Phishing",
+  "q": "How do separate warning signs become one probability?",
+  "points": [
+   {
+    "t": "Each sign has a weight, and present ones are added up",
+    "k": [
+     "weight",
+     "add",
+     "sum"
+    ]
+   },
+   {
+    "t": "A bias sets the starting point when nothing is found",
+    "k": [
+     "bias",
+     "start"
+    ]
+   },
+   {
+    "t": "The sigmoid squeezes the sum to between 0 and 1",
+    "k": [
+     "sigmoid",
+     "0 and 1",
+     "between"
+    ]
+   },
+   {
+    "t": "This is logistic regression",
+    "k": [
+     "logistic"
+    ]
+   }
+  ],
+  "follow": "Which assumption about the signs might be wrong?",
+  "where": "mail_guard.py:probability"
+ },
+ {
+  "id": "train",
+  "topic": "Phishing",
+  "q": "What happens when you retrain on labelled emails?",
+  "points": [
+   {
+    "t": "Gradient descent moves weights to reduce the error",
+    "k": [
+     "gradient",
+     "descent",
+     "error"
+    ]
+   },
+   {
+    "t": "Regularisation pulls them towards the hand-set values",
+    "k": [
+     "regular",
+     "pull",
+     "prior",
+     "hand"
+    ]
+   },
+   {
+    "t": "That stops twenty labels from overfitting",
+    "k": [
+     "overfit",
+     "small",
+     "few",
+     "twenty"
+    ]
+   },
+   {
+    "t": "Cross-validation scores messages the model never saw",
+    "k": [
+     "cross",
+     "unseen",
+     "never saw",
+     "fold"
+    ]
+   }
+  ],
+  "follow": "Would you trust 95% accuracy from 20 messages?",
+  "where": "mail_guard.py:train"
+ },
+ {
+  "id": "prec",
+  "topic": "Phishing",
+  "q": "What are precision and recall, and which matters more here?",
+  "points": [
+   {
+    "t": "Precision: of the warnings, how many were right",
+    "k": [
+     "precision",
+     "warnings",
+     "right"
+    ]
+   },
+   {
+    "t": "Recall: of the real phishing, how much was caught",
+    "k": [
+     "recall",
+     "caught",
+     "missed"
+    ]
+   },
+   {
+    "t": "Raising one usually lowers the other",
+    "k": [
+     "trade",
+     "lower",
+     "other"
+    ]
+   },
+   {
+    "t": "Too many false warnings and people ignore them all",
+    "k": [
+     "ignore",
+     "fatigue",
+     "false"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "mail_guard.py:evaluate"
+ },
+ {
+  "id": "ext",
+  "topic": "Phishing",
+  "q": "What can your Gmail extension see, and where does the mail go?",
+  "points": [
+   {
+    "t": "It reads the open message from the page",
+    "k": [
+     "page",
+     "dom",
+     "open message",
+     "reads"
+    ]
+   },
+   {
+    "t": "It sends it only to VulnProbe on the same computer",
+    "k": [
+     "local",
+     "same computer",
+     "127.0.0.1",
+     "localhost"
+    ]
+   },
+   {
+    "t": "It shows results as text, never as HTML",
+    "k": [
+     "text",
+     "html",
+     "injection"
+    ]
+   },
+   {
+    "t": "It can't see SPF or DKIM results, and Gmail redesigns can break it",
+    "k": [
+     "spf",
+     "dkim",
+     "redesign",
+     "break",
+     "selector"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "beacon",
+  "topic": "Signals",
+  "q": "What is beaconing, and why look for timing instead of content?",
+  "points": [
+   {
+    "t": "Malware contacts its controller on a timer",
+    "k": [
+     "malware",
+     "timer",
+     "controller",
+     "command"
+    ]
+   },
+   {
+    "t": "Traffic is usually encrypted, so content is hidden",
+    "k": [
+     "encrypt",
+     "https",
+     "hidden"
+    ]
+   },
+   {
+    "t": "Timing survives encryption",
+    "k": [
+     "timing",
+     "survive",
+     "still"
+    ]
+   },
+   {
+    "t": "Harmless software also uses timers, so a hit needs checking",
+    "k": [
+     "harmless",
+     "update",
+     "false",
+     "check"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "beacon.py:machine"
+ },
+ {
+  "id": "fft",
+  "topic": "Signals",
+  "q": "How does an FFT reveal the timer?",
+  "points": [
+   {
+    "t": "Count connections in small time bins to get a signal",
+    "k": [
+     "bin",
+     "count",
+     "sample",
+     "histogram"
+    ]
+   },
+   {
+    "t": "The FFT shows how strong each repeat rate is",
+    "k": [
+     "frequency",
+     "spectrum",
+     "rate"
+    ]
+   },
+   {
+    "t": "A timer gives a narrow peak; people give a broad spread",
+    "k": [
+     "peak",
+     "spike",
+     "narrow"
+    ]
+   },
+   {
+    "t": "Period is one over the frequency",
+    "k": [
+     "period",
+     "1/",
+     "inverse",
+     "one over"
+    ]
+   }
+  ],
+  "follow": "Why must the number of bins be a power of two?",
+  "where": "beacon.py:fft"
+ },
+ {
+  "id": "nlogn",
+  "topic": "Signals",
+  "q": "Why is the FFT faster than computing the DFT directly?",
+  "points": [
+   {
+    "t": "The direct sum takes N squared steps",
+    "k": [
+     "squared",
+     "n^2",
+     "n2",
+     "n*n"
+    ]
+   },
+   {
+    "t": "Split into even and odd samples, then solve each half",
+    "k": [
+     "even",
+     "odd",
+     "split",
+     "half"
+    ]
+   },
+   {
+    "t": "Halves are combined with twiddle factors, reusing work",
+    "k": [
+     "twiddle",
+     "combin",
+     "reuse"
+    ]
+   },
+   {
+    "t": "The total is N log N",
+    "k": [
+     "n log",
+     "nlog"
+    ]
+   }
+  ],
+  "follow": "Work out the saving for 2048 bins.",
+  "where": "beacon.py:fft"
+ },
+ {
+  "id": "window",
+  "topic": "Signals",
+  "q": "Why remove the mean and apply a Hann window?",
+  "points": [
+   {
+    "t": "The mean would be a huge peak at zero frequency",
+    "k": [
+     "mean",
+     "dc",
+     "zero"
+    ]
+   },
+   {
+    "t": "Cutting a signal off sharply causes spectral leakage",
+    "k": [
+     "leak",
+     "sharp",
+     "edges",
+     "cut"
+    ]
+   },
+   {
+    "t": "The window fades both ends to zero",
+    "k": [
+     "fade",
+     "taper",
+     "ends",
+     "smooth"
+    ]
+   },
+   {
+    "t": "The price is a slightly wider peak",
+    "k": [
+     "wider",
+     "resolution",
+     "width"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "beacon.py:spectrum"
+ },
+ {
+  "id": "noise",
+  "topic": "Signals",
+  "q": "How do you decide a peak is real and not chance?",
+  "points": [
+   {
+    "t": "Divide by the local median to flatten the noise floor",
+    "k": [
+     "median",
+     "flatten",
+     "noise floor",
+     "normal"
+    ]
+   },
+   {
+    "t": "Noise power is roughly exponential",
+    "k": [
+     "exponential",
+     "distribution"
+    ]
+   },
+   {
+    "t": "Multiply by the number of bins, since many are tested",
+    "k": [
+     "many",
+     "bins",
+     "multiple",
+     "bonferroni"
+    ]
+   },
+   {
+    "t": "Flag it only below a very small probability",
+    "k": [
+     "threshold",
+     "1e-5",
+     "small",
+     "probability"
+    ]
+   }
+  ],
+  "follow": "Why the median and not the mean?",
+  "where": "beacon.py:analyse_times"
+ },
+ {
+  "id": "both",
+  "topic": "Signals",
+  "q": "Why combine the spectrum with a gap test?",
+  "points": [
+   {
+    "t": "Jitter that adds up ruins the spectrum",
+    "k": [
+     "jitter",
+     "drift"
+    ]
+   },
+   {
+    "t": "The gap test still works with moderate jitter",
+    "k": [
+     "gap",
+     "interval",
+     "still"
+    ]
+   },
+   {
+    "t": "Mixed traffic ruins the gap test, but not the spectrum",
+    "k": [
+     "mix",
+     "other traffic",
+     "ordinary"
+    ]
+   },
+   {
+    "t": "Your measurements show it, and that both fail past about 30% jitter",
+    "k": [
+     "30",
+     "measured",
+     "fail",
+     "experiment"
+    ]
+   }
+  ],
+  "follow": "How would an attacker avoid both?",
+  "where": ""
+ },
+ {
+  "id": "nyquist",
+  "topic": "Signals",
+  "q": "What is the fastest beacon your bins could ever show?",
+  "points": [
+   {
+    "t": "The Nyquist limit is half the sampling rate",
+    "k": [
+     "nyquist",
+     "half",
+     "twice"
+    ]
+   },
+   {
+    "t": "So the period must be at least two bins",
+    "k": [
+     "two bins",
+     "2 bins",
+     "two"
+    ]
+   },
+   {
+    "t": "Bin width is the log's length divided by 2048",
+    "k": [
+     "2048",
+     "length",
+     "span",
+     "divided"
+    ]
+   },
+   {
+    "t": "A longer log therefore hides faster beacons unless bins grow",
+    "k": [
+     "longer",
+     "more bins",
+     "grow",
+     "hide"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "sast",
+  "topic": "Code analysis",
+  "q": "What is the difference between SAST and DAST, and which do you do?",
+  "points": [
+   {
+    "t": "SAST reads source code without running it",
+    "k": [
+     "sast",
+     "source",
+     "without running",
+     "static"
+    ]
+   },
+   {
+    "t": "DAST tests the running application from outside",
+    "k": [
+     "dast",
+     "running",
+     "outside",
+     "dynamic"
+    ]
+   },
+   {
+    "t": "VulnProbe does both and matches their results",
+    "k": [
+     "both",
+     "match",
+     "link",
+     "correlat"
+    ]
+   },
+   {
+    "t": "Static finds the line; dynamic shows it is reachable",
+    "k": [
+     "line",
+     "reach",
+     "proof",
+     "prove"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "code_review.py:root_cause"
+ },
+ {
+  "id": "taint",
+  "topic": "Code analysis",
+  "q": "Explain taint analysis using the practice site's login page.",
+  "points": [
+   {
+    "t": "Source: request.form gives username, marked tainted",
+    "k": [
+     "source",
+     "request.form",
+     "username"
+    ]
+   },
+   {
+    "t": "It spreads into the query string",
+    "k": [
+     "spread",
+     "propagat",
+     "query",
+     "copied"
+    ]
+   },
+   {
+    "t": "Sink: execute() receives the tainted string",
+    "k": [
+     "sink",
+     "execute"
+    ]
+   },
+   {
+    "t": "Cleaning with int() or escape() removes the mark",
+    "k": [
+     "int",
+     "escape",
+     "clean",
+     "sanit"
+    ]
+   }
+  ],
+  "follow": "Give me code that fools it.",
+  "where": "code_review.py:_Reviewer"
+ },
+ {
+  "id": "ast",
+  "topic": "Code analysis",
+  "q": "Why parse to a syntax tree and not search with regular expressions?",
+  "points": [
+   {
+    "t": "A tree knows structure: calls, arguments, assignments",
+    "k": [
+     "structure",
+     "tree",
+     "call",
+     "argument"
+    ]
+   },
+   {
+    "t": "Regex is confused by comments, strings and line breaks",
+    "k": [
+     "comment",
+     "string",
+     "line break",
+     "multiline"
+    ]
+   },
+   {
+    "t": "Taint needs to follow variables, which regex can't",
+    "k": [
+     "variable",
+     "follow",
+     "track"
+    ]
+   },
+   {
+    "t": "Parsing never runs the code, so it is safe",
+    "k": [
+     "never run",
+     "safe",
+     "not execute",
+     "doesn't run"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "law",
+  "topic": "Ethics and law",
+  "q": "Is it legal to scan any website with this?",
+  "points": [
+   {
+    "t": "No. You need the owner's permission",
+    "k": [
+     "no",
+     "permission",
+     "owner",
+     "authoris",
+     "authoriz"
+    ]
+   },
+   {
+    "t": "In India, Section 43 and 66 of the IT Act cover unauthorised access",
+    "k": [
+     "43",
+     "66",
+     "it act"
+    ]
+   },
+   {
+    "t": "The app refuses hosts with no recorded permission",
+    "k": [
+     "refus",
+     "recorded",
+     "scope",
+     "permitted"
+    ]
+   },
+   {
+    "t": "You tested on your own practice site and legal labs",
+    "k": [
+     "practice",
+     "own",
+     "lab",
+     "portswigger"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "found",
+  "topic": "Ethics and law",
+  "q": "You find a real flaw in our college website. What do you do?",
+  "points": [
+   {
+    "t": "Stop, and do not explore further or take data",
+    "k": [
+     "stop",
+     "don't",
+     "not explore",
+     "no data"
+    ]
+   },
+   {
+    "t": "Report it privately to whoever runs it",
+    "k": [
+     "report",
+     "private",
+     "admin",
+     "contact"
+    ]
+   },
+   {
+    "t": "Give clear steps and allow time to fix it",
+    "k": [
+     "steps",
+     "time",
+     "fix"
+    ]
+   },
+   {
+    "t": "CERT-In can help if nobody answers",
+    "k": [
+     "cert"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": ""
+ },
+ {
+  "id": "logs",
+  "topic": "Logs and files",
+  "q": "What can an access log not tell you about an attack?",
+  "points": [
+   {
+    "t": "It records the address, not the body of a POST",
+    "k": [
+     "body",
+     "post",
+     "form"
+    ]
+   },
+   {
+    "t": "So an injection sent through a login form doesn't show",
+    "k": [
+     "login",
+     "inject",
+     "invisible",
+     "hidden"
+    ]
+   },
+   {
+    "t": "A 200 answer doesn't prove the attack worked",
+    "k": [
+     "200",
+     "prove",
+     "success"
+    ]
+   },
+   {
+    "t": "Many people can share one IP address, and attackers can use many",
+    "k": [
+     "share",
+     "nat",
+     "vpn",
+     "proxy",
+     "many"
+    ]
+   }
+  ],
+  "follow": "How would you log form attacks without storing people's passwords?",
+  "where": "log_watch.py:analyse"
+ },
+ {
+  "id": "sliding",
+  "topic": "Logs and files",
+  "q": "How does the sliding window that spots login guessing work?",
+  "points": [
+   {
+    "t": "Sort the times and keep two pointers",
+    "k": [
+     "sort",
+     "two pointer",
+     "left",
+     "right"
+    ]
+   },
+   {
+    "t": "Move the left one until the window is 60 seconds or less",
+    "k": [
+     "move",
+     "60",
+     "minute",
+     "shrink"
+    ]
+   },
+   {
+    "t": "Track the largest count seen",
+    "k": [
+     "largest",
+     "max",
+     "most",
+     "count"
+    ]
+   },
+   {
+    "t": "One pass after sorting, so N log N in total",
+    "k": [
+     "n log",
+     "one pass",
+     "linear"
+    ]
+   }
+  ],
+  "follow": "How could a patient attacker stay under the limit?",
+  "where": "log_watch.py:busiest"
+ },
+ {
+  "id": "entropy",
+  "topic": "Logs and files",
+  "q": "What is Shannon entropy, and why use it on files?",
+  "points": [
+   {
+    "t": "The average information per byte, from 0 to 8 bits",
+    "k": [
+     "0 to 8",
+     "bits",
+     "average",
+     "information"
+    ]
+   },
+   {
+    "t": "Encrypted or packed data looks random, close to 8",
+    "k": [
+     "random",
+     "encrypt",
+     "packed",
+     "8"
+    ]
+   },
+   {
+    "t": "Malware is often packed to hide from signatures",
+    "k": [
+     "malware",
+     "hide",
+     "signature",
+     "antivirus"
+    ]
+   },
+   {
+    "t": "Compressed files are high too, so type matters",
+    "k": [
+     "compress",
+     "zip",
+     "jpeg",
+     "photo",
+     "normal"
+    ]
+   }
+  ],
+  "follow": "Work out the entropy of a file with equal numbers of just two byte values.",
+  "where": "file_check.py:entropy"
+ },
+ {
+  "id": "magic",
+  "topic": "Logs and files",
+  "q": "Why not trust a file's extension?",
+  "points": [
+   {
+    "t": "Anyone can rename a file",
+    "k": [
+     "rename",
+     "change"
+    ]
+   },
+   {
+    "t": "The first bytes, the magic number, show the real type",
+    "k": [
+     "magic",
+     "first bytes",
+     "signature",
+     "header"
+    ]
+   },
+   {
+    "t": "Windows can hide known extensions, so photo.jpg.exe shows as photo.jpg",
+    "k": [
+     "hide",
+     "double",
+     "exe"
+    ]
+   },
+   {
+    "t": "Magic bytes can be faked too, so it is one check among several",
+    "k": [
+     "fake",
+     "one check",
+     "polyglot",
+     "several"
+    ]
+   }
+  ],
+  "follow": "",
+  "where": "file_check.py:kind_of"
+ },
+ {
+  "id": "kanon",
+  "topic": "Passwords and crypto",
+  "q": "How can you check a password against a breach list without revealing it?",
+  "points": [
+   {
+    "t": "Hash it with SHA-1 in the browser",
+    "k": [
+     "sha-1",
+     "sha1",
+     "hash"
+    ]
+   },
+   {
+    "t": "Send only the first five characters",
+    "k": [
+     "five",
+     "5",
+     "prefix"
+    ]
+   },
+   {
+    "t": "The site returns every suffix that shares them",
+    "k": [
+     "suffix",
+     "return",
+     "all",
+     "hundreds"
+    ]
+   },
+   {
+    "t": "The match happens on your side: k-anonymity",
+    "k": [
+     "k-anon",
+     "locally",
+     "browser",
+     "own side"
+    ]
+   }
+  ],
+  "follow": "Why is SHA-1 acceptable here when it is broken for signatures?",
+  "where": "defence.py:api_breached"
+ }
+]

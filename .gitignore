@@ -15,3 +15,6 @@ flask_session/
 *.pdf
 *.log
 fix_canvas.py
+
+.secret_key
+*.db.bak

@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% block title %}Logs - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Who is attacking my server?</h1>
+    <p class="muted">Paste a web server's access log to see which visitors are people and which are probing for a way in.</p>
+    <div class="picks" id="picks" role="group" aria-label="What to read"><button type="button" data-load="">My log</button><button type="button" data-load="demo">Synthetic log</button></div>
+    <div class="fill"><label for="log">Access log</label><textarea id="log" class="code" spellcheck="false" wrap="off" placeholder='203.0.113.77 - - [01/Dec/2026:08:15:04 +0000] "GET /admin HTTP/1.1" 404 512 "-" "Mozilla/5.0"'></textarea></div>
+    <p class="hint">Apache, Nginx, or the lines Flask prints. To see your own scan from the defender's side, scan the practice site and paste what its terminal shows.</p>
+    <p class="msg" id="err" role="alert" hidden></p>
+    <div class="keys"><button class="key wide" id="go" type="button">Find attackers</button></div>
+  </div>
+  <div class="screen" id="out" aria-live="polite"></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/logs.js') }}"></script>{% endblock %}

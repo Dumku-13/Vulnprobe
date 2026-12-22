@@ -1,0 +1,34 @@
+{% extends "base_app.html" %}
+{% block title %}Signals - VulnProbe{% endblock %}
+{% macro plot(rows, xmax, xlabel, unit) %}
+<svg class="chart" viewBox="0 0 520 250" role="img" aria-label="Detection rate against {{ xlabel }}">
+  {% for p in [0, 50, 100] %}<line class="grid" x1="44" x2="510" y1="{{ 200 - p*1.8 }}" y2="{{ 200 - p*1.8 }}"/><text x="38" y="{{ 204 - p*1.8 }}" text-anchor="end">{{ p }}%</text>{% endfor %}
+  {% for r in rows %}<text x="{{ 44 + r.x/xmax*456 }}" y="220" text-anchor="middle">{{ (r.x*100)|round|int if unit == '%' else r.x }}{{ unit }}</text>{% endfor %}
+  <text x="272" y="244" text-anchor="middle">{{ xlabel }}</text>
+  {% for key, col, dash in [('both', '#ff8a2b', ''), ('tone', '#ffe08a', '7 5'), ('gaps', '#7db8ff', '2 5')] %}
+  <polyline class="l" stroke="{{ col }}" stroke-dasharray="{{ dash }}" points="{% for r in rows %}{{ 44 + r.x/xmax*456 }},{{ 200 - r[key]*180 }} {% endfor %}"/>{% endfor %}
+</svg>{% endmacro %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Is something calling home?</h1>
+    <p class="muted">Paste a firewall, proxy or DNS log. VulnProbe looks for connections that repeat on a timer, the way malware contacts its controller.</p>
+    <div class="picks" id="picks" role="group" aria-label="What to read"><button type="button" data-load="">My log</button><button type="button" data-load="demo">Synthetic log</button></div>
+    <div class="fill"><label for="log">Connection log</label><textarea id="log" class="code" spellcheck="false" wrap="off" placeholder="2026-12-01T09:00:00Z, 10.0.0.23, updates.example.info"></textarea></div>
+    <p class="hint">One connection per line: time, source, destination. Anything after that is ignored.</p>
+    <p class="msg" id="err" role="alert" hidden></p>
+    <div class="keys"><button class="key wide" id="go" type="button">Find beacons</button></div>
+  </div>
+  <div class="screen">
+    <div id="out" aria-live="polite" class="stack"></div>
+    <section class="rule">
+      <h2>How well does it work?</h2>
+      <p class="muted" style="margin:8px 0 20px">Measured on synthetic traffic, {{ measured.trials }} runs per point. Jitter defeats the spectrum. Mixing in ordinary traffic defeats the gap test. Using both covers more, until jitter passes about 30%.</p>
+      <div class="cols">{{ plot(measured.jitter, 0.5, 'Timer jitter', '%') }}{{ plot(measured.mixed, 80, 'Browsing sessions mixed in', '') }}</div>
+      <p class="row small" style="margin:14px 0;max-width:none;gap:8px 24px"><span style="color:#ff8a2b">Solid: both methods together</span><span style="color:#ffe08a">Dashed: spectrum only</span><span style="color:#7db8ff">Dotted: gaps only</span></p>
+      <p>False alarms on {{ measured.human_trials }} simulated people with no beacon: {{ (measured.false_alarms.both * measured.human_trials)|round|int }}. Real networks are messier. Update checks and mail clients also run on timers, so a hit means "look into this", not "infected".</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/signals.js') }}"></script>{% endblock %}

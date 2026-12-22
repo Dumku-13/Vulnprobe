@@ -1,0 +1,14 @@
+{% extends "base_app.html" %}
+{% block title %}Viva - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Defend your project</h1>
+    <p class="muted">Answer out loud or in writing, then check yourself against the points an examiner listens for.</p>
+    <p class="num" id="tally"></p>
+    <div class="topics" id="topics"></div>
+  </div>
+  <div class="screen"><p class="msg" id="err" role="alert" hidden></p><div id="card"></div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/viva.js') }}"></script>{% endblock %}

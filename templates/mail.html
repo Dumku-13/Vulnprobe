@@ -1,0 +1,22 @@
+{% extends "base_app.html" %}
+{% block title %}Mail - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Is this email genuine?</h1>
+    <p class="muted">In Gmail, open the message menu, choose Show original, and paste everything here. It stays on this computer.</p>
+    <div class="picks" id="picks" role="group" aria-label="What to check"><button type="button" data-load="">My message</button><button type="button" data-load="fake">Fake bank notice</button><button type="button" data-load="real">Real GitHub mail</button></div>
+    <div class="fill"><label for="raw">Message source</label><textarea id="raw" class="code" spellcheck="false" placeholder="From: ...&#10;Subject: ...&#10;Authentication-Results: ..."></textarea></div>
+    <p class="msg" id="err" role="alert" hidden></p>
+    <div class="keys"><button class="key wide" id="go" type="button">Check email</button></div>
+  </div>
+  <div class="screen">
+    <div id="out" aria-live="polite" class="stack"></div>
+    <section class="rule cols" style="margin-top:auto">
+      <div><h3>Teach it</h3><p class="muted" style="margin-top:6px">The starting weights were set by hand. After {{ model.needed }} labels, with at least 5 of each kind, it retrains on yours and tests itself on messages it hasn't seen. Only the names of the signs are saved, never the message.</p></div>
+      <div><h3>Where it stands</h3><p id="model" style="margin-top:6px" data-model='{{ model|tojson }}'></p><p style="margin-top:10px"><a href="{{ url_for('settings_page') }}">Use it inside Gmail</a></p></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/mail.js') }}"></script>{% endblock %}

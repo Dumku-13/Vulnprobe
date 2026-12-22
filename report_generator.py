@@ -203,7 +203,7 @@ def _draw_header_footer(canvas, doc):
     canvas.saveState()
     
     # Header (Dark Navy)
-    canvas.setFillColor(colors.HexColor("#0f172a"))
+    canvas.setFillColor(colors.HexColor("#1a1411"))
     canvas.rect(0, doc.pagesize[1] - 40, doc.pagesize[0], 40, fill=1, stroke=0)
     canvas.setFillColor(colors.white)
     canvas.setFont("Helvetica-Bold", 12)
@@ -217,7 +217,7 @@ def _draw_header_footer(canvas, doc):
     canvas.drawRightString(doc.pagesize[0] - 40, doc.pagesize[1] - 25, str(doc.page))
     
     # Footer (Accent line + text)
-    canvas.setStrokeColor(colors.HexColor("#6366f1"))
+    canvas.setStrokeColor(colors.HexColor("#f07010"))
     canvas.setLineWidth(1)
     canvas.line(40, 40, doc.pagesize[0] - 40, 40)
     
@@ -232,10 +232,10 @@ def _draw_header_footer(canvas, doc):
 def make_accent_title(title_text):
     t = Table([["", title_text]], colWidths=[6, 500])
     t.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (0,0), colors.HexColor("#6366f1")),
+        ('BACKGROUND', (0,0), (0,0), colors.HexColor("#f07010")),
         ('FONTNAME', (1,0), (1,0), "Helvetica-Bold"),
         ('FONTSIZE', (1,0), (1,0), 18),
-        ('TEXTCOLOR', (1,0), (1,0), colors.HexColor("#0f172a")),
+        ('TEXTCOLOR', (1,0), (1,0), colors.HexColor("#1a1411")),
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('LEFTPADDING', (1,0), (1,0), 10),
         ('BOTTOMPADDING', (1,0), (1,0), 0),
@@ -248,7 +248,7 @@ def make_summary_box(text, styles):
     p = Paragraph(text, styles['Normal'])
     t = Table([["", p]], colWidths=[4, 520])
     t.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (0,0), colors.HexColor("#6366f1")),
+        ('BACKGROUND', (0,0), (0,0), colors.HexColor("#f07010")),
         ('BACKGROUND', (1,0), (1,0), colors.HexColor("#f8fafc")),
         ('VALIGN', (0,0), (-1,-1), 'TOP'),
         ('LEFTPADDING', (1,0), (1,0), 15),
@@ -300,8 +300,8 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
     normal_style.leading = 14
     normal_style.textColor = colors.HexColor("#334155")
     
-    bold_style = ParagraphStyle("BoldNormal", parent=normal_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#0f172a"))
-    mono_style = ParagraphStyle("Mono", parent=normal_style, fontName="Courier", fontSize=9, textColor=colors.HexColor("#0f172a"))
+    bold_style = ParagraphStyle("BoldNormal", parent=normal_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#1a1411"))
+    mono_style = ParagraphStyle("Mono", parent=normal_style, fontName="Courier", fontSize=9, textColor=colors.HexColor("#1a1411"))
     
     # --- Metrics ---
     counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
@@ -333,11 +333,11 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
     def _draw_cover(canvas, doc):
         canvas.saveState()
         # Dark navy background
-        canvas.setFillColor(colors.HexColor("#0f172a"))
+        canvas.setFillColor(colors.HexColor("#1a1411"))
         canvas.rect(0, 0, doc.pagesize[0], doc.pagesize[1], fill=1, stroke=0)
         
         # VP Monogram
-        canvas.setFillColor(colors.HexColor("#6366f1"))
+        canvas.setFillColor(colors.HexColor("#f07010"))
         canvas.rect(40, doc.pagesize[1] - 120, 60, 60, fill=1, stroke=0)
         canvas.setFillColor(colors.white)
         canvas.setFont("Helvetica-Bold", 24)
@@ -353,7 +353,7 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
         canvas.drawString(120, doc.pagesize[1] - 115, "Security Assessment Report")
         
         # Accent line
-        canvas.setStrokeColor(colors.HexColor("#6366f1"))
+        canvas.setStrokeColor(colors.HexColor("#f07010"))
         canvas.setLineWidth(2)
         canvas.line(40, doc.pagesize[1] - 150, doc.pagesize[0] - 40, doc.pagesize[1] - 150)
         
@@ -414,7 +414,7 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
         
     t = Table(table_data, colWidths=[200, 200], hAlign='LEFT')
     t.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1a1411")),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
@@ -460,7 +460,7 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
         header_p = Paragraph(f"<font color='white'><b>#{i} — {vuln_type}</b></font>", normal_style)
         header_t = Table([[header_p]], colWidths=[510])
         header_t.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#1e293b")),
+            ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#2a1f18")),
             ('TOPPADDING', (0,0), (-1,-1), 8),
             ('BOTTOMPADDING', (0,0), (-1,-1), 8),
             ('LEFTPADDING', (0,0), (-1,-1), 10),
@@ -542,7 +542,7 @@ def generate_report(target_url: str, findings: list[dict], output_path: str) -> 
         note_text = str(f.get("note") or "").strip()
         if note_text:
             card_content.append(
-                [make_info_row("✎", "#6366f1", "Analyst Notes", html.escape(note_text))]
+                [make_info_row("✎", "#f07010", "Analyst Notes", html.escape(note_text))]
             )
         
         card_table = Table(card_content, colWidths=[520])

@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% block title %}Code - VulnProbe{% endblock %}
+{% block content %}
+<div class="bench">
+  <div class="put">
+    <h1>Follow the input through the code</h1>
+    <p class="muted">Reads Python without running it, and traces user input to the line where it can do damage.</p>
+    <div class="picks" id="picks" role="group" aria-label="What to review"><button type="button" data-load="">My code</button><button type="button" data-load="short">Login and ping</button>{% for k, v in sources.items() %}<button type="button" data-load="{{ k }}" data-name="{{ v[0] }}">{{ v[0] }}</button>{% endfor %}</div>
+    <div class="fill"><label for="src">Python source</label><textarea id="src" class="code" spellcheck="false" wrap="off" placeholder='name = request.args.get("name")&#10;cur.execute("SELECT * FROM users WHERE name = &apos;" + name + "&apos;")'></textarea></div>
+    <p class="msg" id="err" role="alert" hidden></p>
+    <div class="keys"><button class="key wide" id="go" type="button">Review code</button></div>
+  </div>
+  <div class="screen"><div id="out" aria-live="polite"></div>
+    <p class="hint rule" style="margin-top:auto;max-width:none">It follows data inside one function at a time, so a value passed between functions can slip past it.</p></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/code.js') }}"></script>{% endblock %}

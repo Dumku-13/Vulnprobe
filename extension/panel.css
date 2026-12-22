@@ -1,0 +1,6 @@
+.vp-panel { margin: 8px 0 14px; padding: 12px 16px; border-radius: 2px; background: #221914; color: #f7ece3; font: 14px/1.5 "Segoe UI", sans-serif; }
+.vp-panel summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.vp-panel div { margin-top: 8px; overflow-wrap: anywhere; }
+.vp-panel .vp-note { opacity: .85; font-size: 13px; }
+.vp-phishing { background: #c4142c; color: #fff; }
+.vp-suspicious { background: #f5c62c; color: #1a0b02; }

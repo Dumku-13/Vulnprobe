@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Gmail stand-in</title>
+<link rel="stylesheet" href="../extension/panel.css">
+<!-- A stand-in with the class names content.js relies on, for testing without a real mailbox. -->
+<script>window.sent=[];window.chrome={runtime:{sendMessage(m,cb){sent.push(m.mail);setTimeout(()=>cb({verdict:"phishing",probability:.998,signals:[{title:"Link goes to a bare IP address",detail:"203.0.113.9 <img src=x onerror=window.pwned=1>"}]}),50);}}};</script>
+<h2 class="hP">Your account will be suspended</h2>
+<div class="adn ads"><span class="gD" email="a@paypa1.com" name="PayPal">PayPal</span>
+<div class="a3s"><p>Verify your account within 24 hours.</p><a href="http://203.0.113.9/login">www.paypal.com</a></div></div>
+<script src="../extension/content.js"></script>

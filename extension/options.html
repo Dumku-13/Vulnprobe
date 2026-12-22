@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>VulnProbe Mail Check</title>
+<style>
+@font-face{font-family:"Big Shoulders";src:url("fonts/BigShoulders-Bold.woff");font-weight:700}
+@font-face{font-family:"National Park";src:url("fonts/NationalPark-Regular.woff");font-weight:400}
+@font-face{font-family:"National Park";src:url("fonts/NationalPark-Bold.woff");font-weight:700}
+body{font:16px/1.55 "National Park","Segoe UI",sans-serif;background:#0e0a08;color:#f7ece3;max-width:440px;margin:56px auto;padding:0 20px}
+h1{font:700 44px/1 "Big Shoulders","Arial Narrow",sans-serif;margin:0 0 10px}p{margin:0 0 26px;color:#bfaa9b}
+label{display:block;font-weight:700;margin:18px 0 6px}
+input{width:100%;box-sizing:border-box;padding:11px 12px;font:15px Consolas,monospace;border:1px solid #3a2b22;border-radius:2px;background:#0c0806;color:#f7ece3}
+button{margin:24px 14px 0 0;padding:11px 22px;font:700 21px/1 "Big Shoulders","Arial Narrow",sans-serif;background:radial-gradient(120% 130% at 50% 45%,#ffb866,#f27510);color:#1a0b02;border:0;border-radius:2px;box-shadow:inset 0 -3px 0 #a94600,0 0 0 3px #000;cursor:pointer}
+button:active{box-shadow:inset 0 0 0 #a94600,0 0 0 3px #000;transform:translateY(1px)}
+:focus-visible{outline:2px solid #ff9a4a;outline-offset:4px}
+</style>
+<h1>VulnProbe Mail Check</h1><p>Messages are sent only to VulnProbe on this computer. Create the key on its Settings page.</p>
+<label for="base">VulnProbe address</label><input id="base">
+<label for="key">API key</label><input id="key" type="password" autocomplete="off">
+<button id="save">Save</button><span id="done" role="status"></span><script src="options.js"></script></html>
