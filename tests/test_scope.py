@@ -136,8 +136,32 @@ class Mail(unittest.TestCase):
         for trick in ('smtp.mailfrom="x; dmarc=pass; "@evil.example', "(of (x) ; dmarc=pass ; y)"):
             got, _ = mg.read_auth(f"mx.google.com; spf=pass {trick}; dkim=none; dmarc=fail")
             self.assertEqual(got, {"spf": "pass", "dkim": "none", "dmarc": "fail"}, trick)
+        # Escapes, brackets in quotes and quotes in brackets must not break out either.
+        for trick in ('smtp.mailfrom="a\\" ; dmarc=pass ; \\""@evil.example', '(of "x(y"@evil.example ok)', '(a \\) ; dmarc=pass ; b)',
+                      '(of "x)"; dmarc=pass; "y@evil.example)', '(never closed; dmarc=pass', '"never closed; dmarc=pass'):
+            got, trusted = mg.read_auth(f"mx.google.com; spf=pass {trick}; dkim=pass; dmarc=fail")
+            self.assertEqual(got["dmarc"], "fail", trick)
+            self.assertIn("auth_fail", self.ids(f"Authentication-Results: mx.google.com; spf=pass {trick}; dkim=pass; dmarc=fail\n"), trick)
+        self.assertFalse(mg.read_auth("mx.google.com; spf=pass; dkim=pass; dmarc=pass; dmarc=none")[1])
+        gmail = ("mx.google.com; dkim=pass header.i=@github.com header.s=pf2023 header.b=Ab1; spf=pass (google.com: domain of "
+                 "noreply@github.com designates 192.30.252.1 as permitted sender) smtp.mailfrom=noreply@github.com; "
+                 "dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=github.com")
+        self.assertEqual(mg.read_auth(gmail), ({"dkim": "pass", "spf": "pass", "dmarc": "pass"}, True))
         self.assertEqual(mg.read_auth("mx.google.com; dkim=fail; dkim=pass")[0], {"dkim": "pass"})
         self.assertEqual(mg.read_auth("spf=fail (x) smtp.mailfrom=a.example; dmarc=fail"), ({"spf": "fail", "dmarc": "fail"}, False))
+
+    def test_a_second_sender_cannot_lend_its_good_name(self):
+        for line in ("PayPal <crook@evil.example>, <service@paypal.com>", "<service@paypal.com>, PayPal <crook@evil.example>",
+                     "service@paypal.com\nFrom: PayPal <crook@evil.example>", "a@paypal.com, b@paypal.com"):
+            got = self.ids("Authentication-Results: mx.google.com; spf=pass; dkim=pass; dmarc=pass\n", line)
+            self.assertIn("odd_sender", got, line)
+            self.assertFalse(got & {"known_sender", "auth_pass"}, line)
+        for fine in ("PayPal <service@paypal.com>", '"Pal, Pay" <service@paypal.com>', "service@paypal.com"):
+            self.assertIn("known_sender", self.ids("", fine), fine)
+            self.assertNotIn("odd_sender", self.ids("", fine), fine)
+        self.assertNotIn("odd_sender", {s["id"] for s in mg.analyze("just some text")["signals"]})
+        self.assertIn("reply_to_differs", self.ids("Reply-To: a@shop.example, crook@evil.example\n", "x <a@shop.example>"))
+        self.assertNotIn("reply_to_differs", self.ids("Reply-To: a@shop.example, b@shop.example\n", "x <a@shop.example>"))
 
     def test_a_name_cannot_pose_as_the_address(self):
         trick = 'PayPal" <service@paypal.com>, "x'

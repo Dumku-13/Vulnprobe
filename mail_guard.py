@@ -61,6 +61,8 @@ TWO_LEVEL = {"co.in", "ac.in", "gov.in", "org.in", "net.in", "nic.in", "edu.in",
 # Mail servers whose Authentication-Results we believe. Add your own provider's name.
 RECEIVERS = {"google.com", "yahoo.com", "icloud.com", "zoho.com", "zohomail.com", "messagingengine.com"}
 
+FAILED = {"fail", "softfail", "permerror"}
+
 FREEMAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
             "proton.me", "protonmail.com", "rediffmail.com", "aol.com"}
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd",
@@ -89,7 +91,7 @@ LANGUAGE = {
 WEIGHTS = {
     "bias": -3.2,
     "auth_fail": 2.4, "auth_pass": -1.2, "known_sender": -1.6,
-    "lookalike_sender": 3.6, "brand_mismatch": 2.4, "brand_subdomain": 2.8,
+    "odd_sender": 2.4, "lookalike_sender": 3.6, "brand_mismatch": 2.4, "brand_subdomain": 2.8,
     "freemail_brand": 1.2, "reply_to_differs": 1.1,
     "link_text_mismatch": 2.8, "lookalike_link": 3.2, "ip_link": 2.4,
     "userinfo_link": 2.6, "shortener": 0.9, "punycode": 1.8,
@@ -102,6 +104,7 @@ TITLES = {
     "auth_fail": "Sender failed email authentication",
     "auth_pass": "SPF, DKIM and DMARC all passed",
     "known_sender": "Sent from a domain the brand really uses",
+    "odd_sender": "From line doesn't name exactly one sender",
     "lookalike_sender": "Sender domain imitates a real one",
     "brand_mismatch": "Name claims a brand the address doesn't belong to",
     "brand_subdomain": "Real brand name used as a subdomain of another site",
@@ -220,7 +223,7 @@ def parse(raw: str) -> dict:
     links += [{"href": u.rstrip(".,)>"), "text": ""}
               for u in re.findall(r"https?://[^\s<>\"']+", text)]
     return {
-        "from": str(msg.get("From", "")), "reply_to": str(msg.get("Reply-To", "")),
+        "from": ", ".join(str(v) for v in msg.get_all("From", [])), "reply_to": str(msg.get("Reply-To", "")),
         "subject": str(msg.get("Subject", "")),
         # Only the topmost one: your provider adds its result above whatever the sender wrote.
         "auth": str(msg.get("Authentication-Results", "")),
@@ -230,15 +233,37 @@ def parse(raw: str) -> dict:
 
 # ── Who sent it? ─────────────────────────────────────────────────────────────
 
+def _plain(header: str) -> tuple:
+    """Return (the header without quoted text and comments, whether they all closed).
+
+    Read one character at a time, because a sender can put quotes, brackets and
+    backslashes inside each other to make a simple pattern lose its place."""
+    out, depth, quoted, escaped = [], 0, False, False
+    for ch in header:
+        if escaped:
+            escaped = False
+        elif ch == "\\" and (quoted or depth):
+            escaped = True
+        elif quoted:
+            quoted = ch != '"'
+        elif ch == "(":
+            depth += 1
+        elif depth:
+            depth -= ch == ")"
+        elif ch == '"':
+            quoted = True
+        else:
+            out.append(ch)
+    return "".join(out), not (depth or quoted)
+
+
 def read_auth(header: str) -> tuple:
     """Return ({"spf": "pass", ...}, trusted) from one Authentication-Results header.
 
     Anyone can write this header into the mail they send, so a pass only counts
-    when it is signed with the name of a receiver we know. Comments and quoted
-    text come from the sender ("x; dmarc=pass"@evil.com), so they are dropped."""
-    clean, before = header or "", None
-    while clean != before:                      # comments can sit inside comments
-        before, clean = clean, re.sub(r'"[^"]*"|\([^()]*\)', " ", clean)
+    when it is signed with the name of a receiver we know, and only when the
+    header can be read one way. A failure always counts."""
+    clean, clear = _plain(header or "")
     clauses = clean.split(";")
     server = "" if "=" in clauses[0] else clauses.pop(0)        # Outlook leaves its name out
     results = {}
@@ -246,20 +271,25 @@ def read_auth(header: str) -> tuple:
         m = re.match(r"\s*(spf|dkim|dmarc)\s*=\s*(\w+)", clause, re.I)
         if m:
             check, result = m[1].lower(), m[2].lower()
+            clear = clear and (check == "dkim" or results.get(check, result) == result)
             # A message may carry several DKIM signatures; one good one is enough.
             if check not in results or (check == "dkim" and result == "pass"):
                 results[check] = result
+    if not clear:
+        for check, result in re.findall(r"\b(spf|dkim|dmarc)\s*=\s*(\w+)", header, re.I):
+            if result.lower() in FAILED:
+                results[check.lower()] = result.lower()
     server = (server.split() or [""])[0].lower()
-    return results, any(server == r or server.endswith("." + r) for r in RECEIVERS)
+    return results, clear and any(server == r or server.endswith("." + r) for r in RECEIVERS)
 
 
-def read_sender(text: str) -> tuple:
-    """Return (name, address). An odd From line must not make the sender vanish."""
+def read_senders(text: str) -> tuple:
+    """Return (name, [addresses]). Real mail has one sender. When a line names
+    several, all of them come back, so nobody can hide behind the best-looking one."""
     name, address = parseaddr(text or "")
     if "@" in address:
-        return name, address
-    found = re.findall(r"[^\s<>\"',;]+@[^\s<>\"',;]+", text or "")
-    return (text, found[-1]) if found else (name or text or "", "")
+        return name, [address]
+    return text or "", list(dict.fromkeys(re.findall(r"[^\s<>\"',;]+@[^\s<>\"',;]+", text or "")))
 
 
 # ── Signals ──────────────────────────────────────────────────────────────────
@@ -272,22 +302,27 @@ def signals(mail: dict) -> list:
         found.setdefault(sid, detail)
 
     if mail.get("from_address"):
-        name, address = mail.get("from_name", ""), mail["from_address"]
+        name, addresses = mail.get("from_name", ""), [mail["from_address"]]
     else:
-        name, address = read_sender(mail.get("from", ""))
-    domain = address.rpartition("@")[2].lower()
+        name, addresses = read_senders(mail.get("from", ""))
+    domains = [a.rpartition("@")[2].lower() for a in addresses]
+    # Of several senders, judge the one that isn't a well-known company.
+    domain = next((d for d in domains if registrable(to_unicode(d)) not in REAL_DOMAINS), (domains or [""])[0])
     reg = registrable(to_unicode(domain))
+    one_sender = len(addresses) == 1
+    if name.strip() and not one_sender:
+        hit("odd_sender", f"{len(addresses)} addresses in the From line" if addresses else "no readable address in the From line")
 
     # 1. Did the sending server prove it may use this domain?
     results, trusted = read_auth(mail.get("auth"))
-    bad = [f"{k.upper()} {v}" for k, v in results.items() if v in ("fail", "softfail", "permerror")]
+    bad = [f"{k.upper()} {v}" for k, v in results.items() if v in FAILED]
     if bad:
         hit("auth_fail", ", ".join(bad))
-    elif trusted and len(results) == 3 and set(results.values()) == {"pass"}:
+    elif trusted and one_sender and len(results) == 3 and set(results.values()) == {"pass"}:
         hit("auth_pass", f"{reg} is really who sent this. That does not make it honest.")
 
     # 2. Who does the sender claim to be?
-    if reg in REAL_DOMAINS and not bad:
+    if reg in REAL_DOMAINS and one_sender and not bad:
         hit("known_sender", reg)
     look = lookalike(domain)
     if look:
@@ -301,9 +336,10 @@ def signals(mail: dict) -> list:
     for real in REAL_DOMAINS:
         if f".{real}." in f".{domain}." and reg != real:
             hit("brand_subdomain", f"{domain} belongs to {reg}")
-    reply = registrable(read_sender(mail.get("reply_to", ""))[1].rpartition("@")[2])
-    if reply and reg and reply != reg:
-        hit("reply_to_differs", f"From {reg}, replies to {reply}")
+    replies = [registrable(a.rpartition("@")[2].lower()) for a in read_senders(mail.get("reply_to", ""))[1]]
+    away = [r for r in replies if r != reg]
+    if away and reg:
+        hit("reply_to_differs", f"From {reg}, replies to {', '.join(away)}")
 
     # 3. Where do the links really go?
     for link in mail.get("links") or []:
