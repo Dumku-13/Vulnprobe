@@ -572,13 +572,14 @@ def download_scan_report(scan_id):
         return jsonify({"error": "No findings to report"}), 400
 
     from flask import send_file
-    # Always rebuild: notes and false alarms may have changed since last time.
-    pdf_path = os.path.join(tempfile.gettempdir(), f"vulnprobe_scan_{scan_id}.pdf")
-    generate_report(scan["target"], scan["findings"], pdf_path)
-    db.set_scan_pdf(scan_id, pdf_path)
+    # Always rebuild: notes and false alarms may have changed since last time. Built in
+    # memory, because two downloads at once would overwrite each other's file.
+    pdf = io.BytesIO()
+    generate_report(scan["target"], scan["findings"], pdf)
+    pdf.seek(0)
 
     return send_file(
-        pdf_path,
+        pdf,
         as_attachment=True,
         download_name=f"vulnprobe_report_{scan_id}.pdf",
         mimetype="application/pdf",

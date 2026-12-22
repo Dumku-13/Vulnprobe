@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -37,6 +38,12 @@ class App(unittest.TestCase):
         self.assertIn("Cause: SQL built from user input", page)
         self.assertNotIn("<script>x", page)
         self.assertEqual(c.get(f"/api/report/{sid}").data[:4], b"%PDF")
+
+    def test_two_downloads_at_once_both_work(self):
+        sid = db.save_scan(db.owner(), "XSS", "http://127.0.0.1/", [{"vuln_type": "XSS", "severity": "High", "evidence": "x"}] * 4)
+        with ThreadPoolExecutor(6) as pool:
+            got = list(pool.map(lambda _: site.app.test_client().get(f"/api/report/{sid}").data, range(24)))
+        self.assertTrue(all(d[:4] == b"%PDF" and b"%%EOF" in d[-20:] for d in got))
 
     def test_no_login_but_csrf_still_applies(self):
         c = self.client()

@@ -222,14 +222,6 @@ def update_scan_findings(scan_id: int, findings: list) -> None:
         )
 
 
-def set_scan_pdf(scan_id: int, pdf_path: str) -> None:
-    """Attach a generated PDF path to an existing scan row."""
-    with get_conn() as conn:
-        conn.execute(
-            "UPDATE scans SET pdf_path = ? WHERE id = ?", (pdf_path, scan_id)
-        )
-
-
 def delete_scan(scan_id: int) -> None:
     """Permanently remove a scan row."""
     with get_conn() as conn:
