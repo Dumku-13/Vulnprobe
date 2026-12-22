@@ -156,12 +156,30 @@ class Mail(unittest.TestCase):
             got = self.ids("Authentication-Results: mx.google.com; spf=pass; dkim=pass; dmarc=pass\n", line)
             self.assertIn("odd_sender", got, line)
             self.assertFalse(got & {"known_sender", "auth_pass"}, line)
-        for fine in ("PayPal <service@paypal.com>", '"Pal, Pay" <service@paypal.com>', "service@paypal.com"):
-            self.assertIn("known_sender", self.ids("", fine), fine)
-            self.assertNotIn("odd_sender", self.ids("", fine), fine)
+        for fine in ("PayPal <service@paypal.com>", '"Pal, Pay" <service@paypal.com>', "service@paypal.com", "=?utf-8?q?Pay=50al?= <service@paypal.com>"):
+            got = self.ids("Authentication-Results: mx.google.com; spf=pass; dkim=pass; dmarc=pass\n", fine)
+            self.assertEqual(got, {"known_sender", "auth_pass"}, fine)
+        hidden = self.ids("", '"x y"@evil.example, service@paypal.com')
+        self.assertTrue("odd_sender" in hidden and "known_sender" not in hidden)
+        both = self.ids("", "PayPal <x@plain.example>, <a@paypa1.com>")       # every address is judged
+        self.assertLessEqual({"odd_sender", "lookalike_sender", "brand_mismatch"}, both)
         self.assertNotIn("odd_sender", {s["id"] for s in mg.analyze("just some text")["signals"]})
         self.assertIn("reply_to_differs", self.ids("Reply-To: a@shop.example, crook@evil.example\n", "x <a@shop.example>"))
         self.assertNotIn("reply_to_differs", self.ids("Reply-To: a@shop.example, b@shop.example\n", "x <a@shop.example>"))
+
+    def test_a_famous_address_needs_proof(self):
+        for auth in ("", "Authentication-Results: mx.google.com; spf=none; dkim=none; dmarc=none\n",
+                     "Authentication-Results: mx.evil.example; spf=pass; dkim=pass; dmarc=pass\n"):
+            self.assertNotIn("known_sender", self.ids(auth), auth)
+        shown_by_gmail = mg.analyze({"from_name": "PayPal", "from_address": "service@paypal.com"})
+        self.assertEqual([s["id"] for s in shown_by_gmail["signals"]], ["known_sender"])
+
+    def test_encoded_or_quoted_text_cannot_add_results(self):
+        enc = "=?utf-8?q?x=3B_dmarc=3Dpass=3B_dkim=3Dpass=3B?="
+        for tail in (f"smtp.mailfrom={enc}@evil.example", f"smtp.mailfrom={enc} @evil.example",
+                     '(domain of "x) ; dkim=pass ; dmarc=pass ; ("@evil.example ok)'):       # and no real dmarc at all
+            got = self.ids(f"Authentication-Results: mx.google.com; spf=pass {tail}\n", "x <a@evil.example>")
+            self.assertNotIn("auth_pass", got, tail)
 
     def test_a_name_cannot_pose_as_the_address(self):
         trick = 'PayPal" <service@paypal.com>, "x'

@@ -19,7 +19,9 @@ import math
 import re
 import unicodedata
 from email import message_from_string, policy
-from email.utils import parseaddr
+from email.errors import HeaderParseError
+from email.header import decode_header, make_header
+from email.utils import getaddresses
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
@@ -103,7 +105,7 @@ WEIGHTS = {
 TITLES = {
     "auth_fail": "Sender failed email authentication",
     "auth_pass": "SPF, DKIM and DMARC all passed",
-    "known_sender": "Sent from a domain the brand really uses",
+    "known_sender": "Comes from the brand's real domain",
     "odd_sender": "From line doesn't name exactly one sender",
     "lookalike_sender": "Sender domain imitates a real one",
     "brand_mismatch": "Name claims a brand the address doesn't belong to",
@@ -222,11 +224,16 @@ def parse(raw: str) -> dict:
     links = _links(html)
     links += [{"href": u.rstrip(".,)>"), "text": ""}
               for u in re.findall(r"https?://[^\s<>\"']+", text)]
+    # The lines exactly as sent. Decoding them first would let encoded text add
+    # quotes, brackets or a fake result before we have split the line up.
+    def lines(name):
+        return [str(v) for k, v in msg.raw_items() if k.lower() == name]
     return {
-        "from": ", ".join(str(v) for v in msg.get_all("From", [])), "reply_to": str(msg.get("Reply-To", "")),
+        "from": decoded(", ".join(lines("from"))), "from_lines": lines("from"),
+        "reply_to": str(msg.get("Reply-To", "")), "reply_lines": lines("reply-to"),
         "subject": str(msg.get("Subject", "")),
         # Only the topmost one: your provider adds its result above whatever the sender wrote.
-        "auth": str(msg.get("Authentication-Results", "")),
+        "auth": (lines("authentication-results") or [""])[0],
         "html": html, "text": text, "links": links, "attachments": files,
     }
 
@@ -234,12 +241,15 @@ def parse(raw: str) -> dict:
 # ── Who sent it? ─────────────────────────────────────────────────────────────
 
 def _plain(header: str) -> tuple:
-    """Return (the header without quoted text and comments, whether they all closed).
+    """Return (the header without quoted text and comments, whether it is clear).
 
     Read one character at a time, because a sender can put quotes, brackets and
-    backslashes inside each other to make a simple pattern lose its place."""
-    out, depth, quoted, escaped = [], 0, False, False
+    backslashes inside each other to make a simple pattern lose its place. Those
+    same characters in an unexpected spot mean the header can't be trusted."""
+    out, depth, quoted, escaped, clear = [], 0, False, False, True
     for ch in header:
+        if (depth and ch in '"\\') or (quoted and ch in "();\\"):
+            clear = False
         if escaped:
             escaped = False
         elif ch == "\\" and (quoted or depth):
@@ -254,7 +264,7 @@ def _plain(header: str) -> tuple:
             quoted = True
         else:
             out.append(ch)
-    return "".join(out), not (depth or quoted)
+    return "".join(out), clear and not (depth or quoted)
 
 
 def read_auth(header: str) -> tuple:
@@ -283,13 +293,29 @@ def read_auth(header: str) -> tuple:
     return results, clear and any(server == r or server.endswith("." + r) for r in RECEIVERS)
 
 
-def read_senders(text: str) -> tuple:
-    """Return (name, [addresses]). Real mail has one sender. When a line names
-    several, all of them come back, so nobody can hide behind the best-looking one."""
-    name, address = parseaddr(text or "")
-    if "@" in address:
-        return name, [address]
-    return text or "", list(dict.fromkeys(re.findall(r"[^\s<>\"',;]+@[^\s<>\"',;]+", text or "")))
+def read_senders(lines: list) -> tuple:
+    """Return (name, [domains], exact) from raw From or Reply-To lines.
+
+    exact means the line follows the mail standard and names one address. If it
+    doesn't, every domain in it comes back, so none can hide behind another."""
+    try:
+        found = getaddresses(lines)             # split first, decode after: encoded
+        name = found[0][0] if found else ""     # text may hold quotes and brackets
+        exact = len(found) == 1 and "@" in found[0][1]
+    except (ValueError, IndexError, TypeError):
+        name, exact, found = "", False, []
+    text = decoded(" ".join(lines))
+    if exact:
+        return decoded(name), [found[0][1].rpartition("@")[2].lower()], True
+    return text, list(dict.fromkeys(d.lower() for d in re.findall(r"@([\w.-]+)", text))), False
+
+
+def decoded(text: str) -> str:
+    """=?utf-8?q?Pay=50al?= becomes PayPal."""
+    try:
+        return str(make_header(decode_header(text)))
+    except (ValueError, LookupError, UnicodeError, HeaderParseError):
+        return text
 
 
 # ── Signals ──────────────────────────────────────────────────────────────────
@@ -301,45 +327,44 @@ def signals(mail: dict) -> list:
     def hit(sid, detail):
         found.setdefault(sid, detail)
 
-    if mail.get("from_address"):
-        name, addresses = mail.get("from_name", ""), [mail["from_address"]]
+    if mail.get("from_address"):                # Gmail's own reading, from the extension
+        name, domains, exact = mail.get("from_name", ""), [mail["from_address"].rpartition("@")[2].lower()], True
     else:
-        name, addresses = read_senders(mail.get("from", ""))
-    domains = [a.rpartition("@")[2].lower() for a in addresses]
-    # Of several senders, judge the one that isn't a well-known company.
-    domain = next((d for d in domains if registrable(to_unicode(d)) not in REAL_DOMAINS), (domains or [""])[0])
-    reg = registrable(to_unicode(domain))
-    one_sender = len(addresses) == 1
-    if name.strip() and not one_sender:
-        hit("odd_sender", f"{len(addresses)} addresses in the From line" if addresses else "no readable address in the From line")
+        name, domains, exact = read_senders(mail.get("from_lines") or [mail.get("from", "")])
+    regs = [registrable(to_unicode(d)) for d in domains]
+    if name.strip() and not exact:
+        hit("odd_sender", f"{len(domains)} addresses in the From line" if len(domains) > 1 else "the From line is malformed")
 
     # 1. Did the sending server prove it may use this domain?
     results, trusted = read_auth(mail.get("auth"))
     bad = [f"{k.upper()} {v}" for k, v in results.items() if v in FAILED]
     if bad:
         hit("auth_fail", ", ".join(bad))
-    elif trusted and one_sender and len(results) == 3 and set(results.values()) == {"pass"}:
-        hit("auth_pass", f"{reg} is really who sent this. That does not make it honest.")
+    elif exact and trusted and len(results) == 3 and set(results.values()) == {"pass"}:
+        hit("auth_pass", f"{regs[0]} is really who sent this. That does not make it honest.")
 
-    # 2. Who does the sender claim to be?
-    if reg in REAL_DOMAINS and one_sender and not bad:
-        hit("known_sender", reg)
-    look = lookalike(domain)
-    if look:
-        hit("lookalike_sender", f"{to_unicode(domain)} imitates {look[0]}: {look[1]}")
-    for brand, real in BRANDS.items():
-        if re.search(rf"\b{re.escape(brand)}\b", name.lower()) and reg and reg not in real:
-            hit("brand_mismatch", f'"{name}" sent from {domain}, not {real[0]}')
-            if reg in FREEMAIL:
-                hit("freemail_brand", domain)
-            break
-    for real in REAL_DOMAINS:
-        if f".{real}." in f".{domain}." and reg != real:
-            hit("brand_subdomain", f"{domain} belongs to {reg}")
-    replies = [registrable(a.rpartition("@")[2].lower()) for a in read_senders(mail.get("reply_to", ""))[1]]
-    away = [r for r in replies if r != reg]
-    if away and reg:
-        hit("reply_to_differs", f"From {reg}, replies to {', '.join(away)}")
+    # 2. Who does the sender claim to be? Anyone can type a famous address, so it only
+    #    earns credit with proof: DMARC passed, or Gmail itself showed us the address.
+    proven = trusted and results.get("dmarc") == "pass"
+    if exact and not bad and regs[0] in REAL_DOMAINS and (proven or mail.get("from_address")):
+        hit("known_sender", regs[0])
+    for domain, reg in zip(domains, regs):
+        look = lookalike(domain)
+        if look:
+            hit("lookalike_sender", f"{to_unicode(domain)} imitates {look[0]}: {look[1]}")
+        for brand, real in BRANDS.items():
+            if re.search(rf"\b{re.escape(brand)}\b", name.lower()) and reg and reg not in real:
+                hit("brand_mismatch", f'"{name}" sent from {domain}, not {real[0]}')
+                if reg in FREEMAIL:
+                    hit("freemail_brand", domain)
+                break
+        for real in REAL_DOMAINS:
+            if f".{real}." in f".{domain}." and reg != real:
+                hit("brand_subdomain", f"{domain} belongs to {reg}")
+    replies = read_senders(mail.get("reply_lines") or [mail.get("reply_to", "")])[1]
+    away = [r for r in (registrable(to_unicode(d)) for d in replies) if r not in regs]
+    if away and regs:
+        hit("reply_to_differs", f"From {regs[0]}, replies to {', '.join(away)}")
 
     # 3. Where do the links really go?
     for link in mail.get("links") or []:
