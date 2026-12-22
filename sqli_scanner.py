@@ -1,5 +1,7 @@
 import requests
 
+from net import only
+
 # Payloads
 # payloads verified read-only
 ERROR_PAYLOADS = ["'", '"', "';--", "' OR '1'='1", "' OR '1'='1'--"]
@@ -37,14 +39,15 @@ def scan_sqli(url, param, method="GET", data=None, cookies=None):
     print(f"[*] Additional data: {data}")
     print(f"[*] Cookies: {cookies}")
     vulnerable = False
+    http = only(url)
 
     def make_request(payload):
         req_data = data.copy()
         req_data[param] = payload
         if method.upper() == "POST":
-            return requests.post(url, data=req_data, timeout=10, cookies=cookies)
+            return http.post(url, data=req_data, timeout=10, cookies=cookies)
         else:
-            return requests.get(url, params=req_data, timeout=10, cookies=cookies)
+            return http.get(url, params=req_data, timeout=10, cookies=cookies)
 
     # --- Get a baseline response (normal value) ---
     try:

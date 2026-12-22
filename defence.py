@@ -18,7 +18,8 @@ import db
 import file_check
 import log_watch
 import mail_guard
-from access import host_of, username
+from access import username
+from net import host_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 bp = Blueprint("defence", __name__)
@@ -81,8 +82,11 @@ def api_mail():
     data = request.get_json(silent=True) or {}
     if data.get("raw"):
         mail = str(data["raw"])
-    elif data.get("from"):
+    elif data.get("from") or data.get("from_address"):
         mail = {k: str(data.get(k, "")) for k in ("from", "reply_to", "subject", "text", "html", "auth")}
+        if data.get("from_address"):            # sent apart, so a name can't pose as an address
+            mail["from_name"], mail["from_address"] = str(data.get("from_name", "")), str(data["from_address"])
+            mail["from"] = f"{mail['from_name']} <{mail['from_address']}>"
         mail["links"] = [{"href": str(x.get("href", "")), "text": str(x.get("text", ""))}
                          for x in (data.get("links") or [])[:300] if isinstance(x, dict)]
         mail["attachments"] = [str(x) for x in (data.get("attachments") or [])[:50]]

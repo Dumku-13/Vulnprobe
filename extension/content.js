@@ -7,7 +7,8 @@ function readMessage(box) {
   const sender = box.querySelector(SEL.sender), body = box.querySelector(SEL.body);
   if (!sender || !body) return null;
   return {
-    from: `"${sender.getAttribute("name") || sender.textContent}" <${sender.getAttribute("email")}>`,
+    // Apart, never joined: a sender may put quotes or a fake address in the name.
+    from_name: sender.getAttribute("name") || sender.textContent, from_address: sender.getAttribute("email"),
     subject: document.querySelector(SEL.subject)?.textContent || "",
     text: body.innerText.slice(0, 50000),
     html: body.querySelector("form, input") ? "<form></form>" : "",

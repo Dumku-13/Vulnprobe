@@ -58,6 +58,9 @@ TWO_LEVEL = {"co.in", "ac.in", "gov.in", "org.in", "net.in", "nic.in", "edu.in",
              "bank.in", "co.uk", "ac.uk", "gov.uk", "org.uk", "com.au", "co.jp",
              "com.br", "co.za"}
 
+# Mail servers whose Authentication-Results we believe. Add your own provider's name.
+RECEIVERS = {"google.com", "yahoo.com", "icloud.com", "zoho.com", "zohomail.com", "messagingengine.com"}
+
 FREEMAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
             "proton.me", "protonmail.com", "rediffmail.com", "aol.com"}
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd",
@@ -219,9 +222,44 @@ def parse(raw: str) -> dict:
     return {
         "from": str(msg.get("From", "")), "reply_to": str(msg.get("Reply-To", "")),
         "subject": str(msg.get("Subject", "")),
-        "auth": " ".join(str(v) for v in msg.get_all("Authentication-Results", [])),
+        # Only the topmost one: your provider adds its result above whatever the sender wrote.
+        "auth": str(msg.get("Authentication-Results", "")),
         "html": html, "text": text, "links": links, "attachments": files,
     }
+
+
+# ── Who sent it? ─────────────────────────────────────────────────────────────
+
+def read_auth(header: str) -> tuple:
+    """Return ({"spf": "pass", ...}, trusted) from one Authentication-Results header.
+
+    Anyone can write this header into the mail they send, so a pass only counts
+    when it is signed with the name of a receiver we know. Comments and quoted
+    text come from the sender ("x; dmarc=pass"@evil.com), so they are dropped."""
+    clean, before = header or "", None
+    while clean != before:                      # comments can sit inside comments
+        before, clean = clean, re.sub(r'"[^"]*"|\([^()]*\)', " ", clean)
+    clauses = clean.split(";")
+    server = "" if "=" in clauses[0] else clauses.pop(0)        # Outlook leaves its name out
+    results = {}
+    for clause in clauses:
+        m = re.match(r"\s*(spf|dkim|dmarc)\s*=\s*(\w+)", clause, re.I)
+        if m:
+            check, result = m[1].lower(), m[2].lower()
+            # A message may carry several DKIM signatures; one good one is enough.
+            if check not in results or (check == "dkim" and result == "pass"):
+                results[check] = result
+    server = (server.split() or [""])[0].lower()
+    return results, any(server == r or server.endswith("." + r) for r in RECEIVERS)
+
+
+def read_sender(text: str) -> tuple:
+    """Return (name, address). An odd From line must not make the sender vanish."""
+    name, address = parseaddr(text or "")
+    if "@" in address:
+        return name, address
+    found = re.findall(r"[^\s<>\"',;]+@[^\s<>\"',;]+", text or "")
+    return (text, found[-1]) if found else (name or text or "", "")
 
 
 # ── Signals ──────────────────────────────────────────────────────────────────
@@ -233,17 +271,19 @@ def signals(mail: dict) -> list:
     def hit(sid, detail):
         found.setdefault(sid, detail)
 
-    name, address = parseaddr(mail.get("from", ""))
+    if mail.get("from_address"):
+        name, address = mail.get("from_name", ""), mail["from_address"]
+    else:
+        name, address = read_sender(mail.get("from", ""))
     domain = address.rpartition("@")[2].lower()
     reg = registrable(to_unicode(domain))
 
     # 1. Did the sending server prove it may use this domain?
-    results = {k.lower(): v.lower() for k, v in
-               re.findall(r"\b(spf|dkim|dmarc)\s*=\s*(\w+)", mail.get("auth") or "", re.I)}
+    results, trusted = read_auth(mail.get("auth"))
     bad = [f"{k.upper()} {v}" for k, v in results.items() if v in ("fail", "softfail", "permerror")]
     if bad:
         hit("auth_fail", ", ".join(bad))
-    elif len(results) == 3 and set(results.values()) == {"pass"}:
+    elif trusted and len(results) == 3 and set(results.values()) == {"pass"}:
         hit("auth_pass", f"{reg} is really who sent this. That does not make it honest.")
 
     # 2. Who does the sender claim to be?
@@ -261,7 +301,7 @@ def signals(mail: dict) -> list:
     for real in REAL_DOMAINS:
         if f".{real}." in f".{domain}." and reg != real:
             hit("brand_subdomain", f"{domain} belongs to {reg}")
-    reply = registrable(parseaddr(mail.get("reply_to", ""))[1].rpartition("@")[2])
+    reply = registrable(read_sender(mail.get("reply_to", ""))[1].rpartition("@")[2])
     if reply and reg and reply != reg:
         hit("reply_to_differs", f"From {reg}, replies to {reply}")
 
@@ -338,7 +378,7 @@ def analyze(mail, weights=None) -> dict:
     verdict = "phishing" if p >= 0.8 else "suspicious" if p >= 0.35 else "no strong signs"
     return {"verdict": verdict, "probability": round(p, 4), "signals": sig,
             "subject": mail.get("subject", ""), "from": mail.get("from", ""),
-            "authenticated": bool(mail.get("auth"))}
+            "authenticated": bool(read_auth(mail.get("auth"))[1])}
 
 
 def train(samples, epochs=300, rate=0.15, pull=0.05) -> dict:

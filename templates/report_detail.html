@@ -1,6 +1,6 @@
 {% extends "base_app.html" %}
 {% from "_sevs.html" import sevs, when %}
-{% set names = {'SQLi':'SQL injection','XSS':'Script injection (XSS)','LFI':'File access (LFI)','IDOR':'Access to another record (IDOR)','CSRF':'Form without CSRF protection','Missing Header':'Missing security header','Directory Enumeration':'Exposed path','Auth Scan Info':'Login test stopped early'} %}
+{% set names = {'SQLi':'SQL injection','XSS':'Script injection (XSS)','LFI':'File access (LFI)','IDOR':'Access to another record (IDOR)','CSRF':'Form without CSRF protection','Missing Header':'Missing security header','Directory Enumeration':'Exposed path','Auth Scan Info':'Login test stopped early','Not Tested':'Form that sends to another site, not tested'} %}
 {% macro title(f) %}{% set vt = f.vuln_type or f.type or 'Unknown' %}{% set where = f.parameter or f.field or f.port %}{{ names.get(vt, vt) }}{% if where %}: {{ where }}{% elif vt in ['Directory Enumeration','Missing Header'] %}: {{ (f.payload or '')|replace('Missing security header: ', '') }}{% endif %}{% endmacro %}
 {% block title %}Report {{ scan.id }} - VulnProbe{% endblock %}
 {% block content %}

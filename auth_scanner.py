@@ -16,6 +16,8 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from net import only
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -142,10 +144,11 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
     """
     print(f"\n[*] Starting Auth scan on {url}")
     findings = []
+    http = only(url)
 
     # --- Fetch the page ----------------------------------------------------
     try:
-        session = requests.Session()
+        session = http.session()
         if cookies:
             session.cookies.update(cookies)
             
@@ -177,6 +180,8 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
         # Only support POST forms for credential brute-forcing
         if method != "POST":
             print(f"  [{form_idx}] Skipping non-POST login form")
+            continue
+        if http.skip_form(action_url):
             continue
             
         inputs_template = _get_form_inputs(form)
@@ -216,7 +221,7 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
 
             try:
                 # Use a fresh session for each login attempt to keep cookies clean
-                test_session = requests.Session()
+                test_session = http.session()
                 if cookies:
                     test_session.cookies.update(cookies)
                     
@@ -279,7 +284,7 @@ def scan_auth(url: str, cookies: dict = None) -> list[dict]:
     else:
         print("\n[+] No Default Credential vulnerabilities detected")
 
-    return findings
+    return findings + http.not_tested("auth")
 
 
 # ---------------------------------------------------------------------------

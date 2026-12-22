@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from net import only
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -79,7 +81,7 @@ def _probe(base_url: str, path: str, cookies: dict | None):
     # Throttle each request to ease load on the target server.
     time.sleep(0.1)
     try:
-        resp = requests.get(
+        resp = only(base_url).get(
             target,
             headers=HEADERS,
             cookies=cookies,

@@ -40,6 +40,8 @@ def judge(f: dict) -> tuple:
         if "HTTP 200" in evidence:
             return "check", "The path exists. Open it to see whether it should be public."
         return "check", "The path answered, but only with a redirect or a refusal."
+    if kind == "Not Tested":
+        return "strong", "The form's address is in the page. Nothing was sent to it."
     if kind == "File Upload":
         return "check", "The upload seemed to be accepted. Confirm where the file went."
     return "strong", "Read directly from the response."

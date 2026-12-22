@@ -15,6 +15,8 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from net import only
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -87,7 +89,7 @@ def scan_csrf(url: str, cookies: dict = None) -> list[dict]:
 
     # --- Fetch the page ----------------------------------------------------
     try:
-        resp = requests.get(
+        resp = only(url).get(
             url, headers=HEADERS, cookies=cookies,
             timeout=TIMEOUT, allow_redirects=True,
         )

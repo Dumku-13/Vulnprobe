@@ -71,6 +71,7 @@ file upload, directory enumeration, CSRF, and weak logins. Each one returns the 
 one PDF report with fixes and GDPR and SOC 2 mapping.
 
 `access.py` holds every access rule: this computer only, CSRF, API key, headers, permitted targets.
+`net.py` sends every scan request and keeps it on the host you entered, through forms and redirects too.
 `app.py` holds the pages, scan jobs and scheduler. `db.py` is the only file that talks to SQLite.
 The look lives in `static/css/vp.css`. The three typefaces are in `static/fonts/` with their licences.
 
@@ -83,8 +84,9 @@ python experiments/beacon_eval.py     # re-measures the numbers on the Signals p
 
 ## Known limits
 
-- A scan covers the page you give it. There is no crawler.
+- A scan covers the page you give it. There is no crawler. Forms that send to another site are reported, not tested.
 - Code review follows data inside one function, and only in Python.
 - Beacon accuracy was measured on synthetic traffic, not a real network.
+- A pass for SPF, DKIM and DMARC only counts from mail providers listed in `RECEIVERS` in `mail_guard.py`.
 - The mail weights were set by hand until you label enough messages.
 - The Gmail extension depends on Gmail's page structure, which can change.

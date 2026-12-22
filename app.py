@@ -42,7 +42,8 @@ import db
 import tempfile
 import uuid
 
-from access import host_of, in_scope, protect, username as _username
+from access import in_scope, protect, username as _username
+from net import host_of, leaves
 from triage import judge, triage
 from code_review import review_folder, root_cause
 from defence import LOCAL_SOURCES, bp as defence_bp
@@ -157,7 +158,15 @@ def _scope_gate():
             return jsonify({
                 "error": f"{host_of(target) or 'That address'} is not on your list of permitted targets.",
                 "needs_scope": host_of(target)}), 403
+        other = leaves(target, _parse_cookies(str(data.get("cookies") or "")))
+        if other:
+            return jsonify({"error": _moved(target, other)}), 400
     return None
+
+
+def _moved(target, other):
+    return (f"{host_of(target)} redirects to {other}, which is a different site. "
+            f"Scan {other} instead, if you may test it.")
 
 
 @app.route("/favicon.ico")
@@ -232,7 +241,7 @@ def _board(scans, rows=6):
                 continue
             worst = None
             for f in db.active_findings(scan["findings"]):
-                if TYPE_TO_CHECK.get(f.get("vuln_type") or f.get("type")) == key:
+                if (f.get("check") or TYPE_TO_CHECK.get(f.get("vuln_type") or f.get("type"))) == key:
                     sev = str(f.get("severity", "Info")).title()
                     if worst is None or db.SEVERITY_ORDER.index(sev) < db.SEVERITY_ORDER.index(worst):
                         worst = sev
@@ -819,6 +828,9 @@ def run_due_scheduled_scans():
         try:
             if not in_scope(sched["target"], sched["username"]):
                 raise PermissionError("target is no longer on the permitted list")
+            other = leaves(sched["target"], _parse_cookies((sched["params"] or {}).get("cookies") or ""))
+            if other:
+                raise PermissionError(_moved(sched["target"], other))
             label, findings = run_named_scan(sched["scanner"], sched["target"], sched["params"])
             pdf_path = None
             if findings:
@@ -1006,18 +1018,25 @@ def settings_page():
     return render_template(
         "settings.html",
         scope=db.get_scope(username),
-        new_key=session.pop("new_key", None),
+        new_key=_key_to_show.pop(session.pop("key_ticket", None), None),
         has_key=bool(key_row),
         key_created=(key_row["created_at"] if key_row else None),
         key_last_used=(key_row["last_used"] if key_row else None),
     )
 
 
+# A session cookie is signed, not encrypted, so the key itself must never go in it.
+# The cookie carries a one-time ticket; the key waits here, in memory, for the next page.
+_key_to_show = {}
+
+
 @app.route("/settings/key/generate", methods=["POST"])
 def settings_generate_key():
-    key = "vp_" + secrets.token_urlsafe(32)
+    key, ticket = "vp_" + secrets.token_urlsafe(32), secrets.token_urlsafe(16)
     db.create_api_key(_username(), key)         # only a hash is stored
-    session["new_key"] = key                    # shown once, on the next page
+    _key_to_show.clear()
+    _key_to_show[ticket] = key
+    session["key_ticket"] = ticket
     return redirect(url_for("settings_page") + "#keys")
 
 

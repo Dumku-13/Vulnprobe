@@ -17,6 +17,8 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from net import only
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -162,10 +164,11 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
     """
     print(f"\n[*] Starting File Upload scan on {url}")
     findings = []
+    http = only(url)
 
     # --- Fetch the page ----------------------------------------------------
     try:
-        resp = requests.get(
+        resp = http.get(
             url, headers=HEADERS, cookies=cookies,
             timeout=TIMEOUT, allow_redirects=True,
         )
@@ -187,6 +190,8 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
         method = form["method"]
         file_field = form["file_field"]
         extra = form["extra_fields"]
+        if http.skip_form(action):
+            continue
 
         print(f"\n[*] Form {fi}/{len(upload_forms)} — action={action}  field={file_field}")
 
@@ -202,13 +207,13 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
 
             try:
                 if method == "post":
-                    upload_resp = requests.post(
+                    upload_resp = http.post(
                         action, data=extra, files=files,
                         headers=HEADERS, cookies=cookies,
                         timeout=TIMEOUT, allow_redirects=True,
                     )
                 else:
-                    upload_resp = requests.get(
+                    upload_resp = http.get(
                         action, params=extra, files=files,
                         headers=HEADERS, cookies=cookies,
                         timeout=TIMEOUT, allow_redirects=True,
@@ -222,7 +227,7 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
                 # Safety cleanup: immediately attempt to delete the uploaded
                 # file by sending a DELETE to the upload URL.
                 try:
-                    cleanup_resp = requests.delete(
+                    cleanup_resp = http.delete(
                         action, headers=HEADERS, cookies=cookies,
                         timeout=TIMEOUT, allow_redirects=True,
                     )
@@ -251,7 +256,7 @@ def scan_file_upload(url: str, cookies: dict = None) -> list:
     else:
         print("\n[+] No file upload vulnerabilities detected with current payloads")
 
-    return findings
+    return findings + http.not_tested("file_upload")
 
 
 # ---------------------------------------------------------------------------

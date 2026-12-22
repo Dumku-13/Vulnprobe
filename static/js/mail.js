@@ -5,7 +5,7 @@
 Reply-To: kycdesk@mailbox.example
 To: student@example.com
 Subject: URGENT: your account will be suspended today
-Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=onlinesbi-kyc.example; dkim=none; dmarc=fail
+Authentication-Results: mx.google.com; spf=fail smtp.mailfrom=onlinesbi-kyc.example; dkim=none; dmarc=fail
 Content-Type: text/html; charset="utf-8"
 
 <p>Dear customer,</p>
@@ -14,7 +14,7 @@ Content-Type: text/html; charset="utf-8"
   const REAL = `From: GitHub <noreply@github.com>
 To: student@example.com
 Subject: [vulnprobe] New issue: typo in README
-Authentication-Results: mx.example.com; dkim=pass header.i=@github.com; spf=pass smtp.mailfrom=github.com; dmarc=pass header.from=github.com
+Authentication-Results: mx.google.com; dkim=pass header.i=@github.com; spf=pass smtp.mailfrom=github.com; dmarc=pass header.from=github.com
 Content-Type: text/html; charset="utf-8"
 
 <p>A new issue was opened in your repository.</p>
@@ -33,7 +33,7 @@ Content-Type: text/html; charset="utf-8"
     $("out").replaceChildren(VP.from(name, "Your message"),
       VP.el("div", { class: `verdict ${r.verdict.split(" ")[0]}` }, VP.el("b", { text: `${Math.min(99, Math.max(1, Math.round(r.probability * 100)))}%` }), VP.el("div", {}, VP.el("h2", { text: HEAD[r.verdict] }), VP.el("p", { class: "small", text: "Estimated chance that it is phishing" }))),
       r.signals.length ? body : VP.el("p", { style: "margin:18px 0", text: "None of the known signs are present. If it asks for money or a password, still confirm it another way." }),
-      r.authenticated ? "" : VP.el("p", { class: "hint", text: "This paste has no Authentication-Results line, so the sender could not be checked. Paste the full original to include it." }),
+      r.authenticated ? "" : VP.el("p", { class: "hint", text: "No Authentication-Results line from a mail provider VulnProbe knows, so a pass could not be trusted. Paste the full original to include it." }),
       name ? "" : VP.el("div", { class: "keys", style: "margin-top:20px" }, VP.el("span", { text: "What was it really?" }), label("Phishing", 1), label("Genuine", 0)), thanks);
   }
   function model(m) {

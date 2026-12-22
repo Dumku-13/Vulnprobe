@@ -19,8 +19,9 @@ import re
 from typing import Optional
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode
 
-import requests
 from bs4 import BeautifulSoup
+
+from net import only
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -197,7 +198,7 @@ def _extract_evidence(payload: str, body: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _test_form(form: dict, cookies: Optional[dict], seen: set) -> list:
+def _test_form(form: dict, cookies: Optional[dict], seen: set, http) -> list:
     """Inject payloads into every field of *form*. Return list of findings."""
     findings = []
     fields = form["fields"]
@@ -227,13 +228,13 @@ def _test_form(form: dict, cookies: Optional[dict], seen: set) -> list:
 
             try:
                 if method == "post":
-                    resp = requests.post(
+                    resp = http.post(
                         action, data=data, headers=HEADERS,
                         cookies=cookies, timeout=TIMEOUT,
                         allow_redirects=True,
                     )
                 else:
-                    resp = requests.get(
+                    resp = http.get(
                         action, params=data, headers=HEADERS,
                         cookies=cookies, timeout=TIMEOUT,
                         allow_redirects=True,
@@ -265,7 +266,7 @@ def _test_form(form: dict, cookies: Optional[dict], seen: set) -> list:
     return findings
 
 
-def _test_url_params(target_url: str, params: list, cookies: Optional[dict], seen: set) -> list:
+def _test_url_params(target_url: str, params: list, cookies: Optional[dict], seen: set, http) -> list:
     """Inject payloads into URL query parameters. Return list of findings."""
     findings = []
     parsed = urlparse(target_url)
@@ -290,7 +291,7 @@ def _test_url_params(target_url: str, params: list, cookies: Optional[dict], see
             url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}?{urlencode(injected)}"
 
             try:
-                resp = requests.get(
+                resp = http.get(
                     url, headers=HEADERS, cookies=cookies,
                     timeout=TIMEOUT, allow_redirects=True,
                 )
@@ -345,10 +346,11 @@ def scan(target_url: str, cookies: dict = None) -> list:
     print(f"\n[*] Starting Reflected XSS scan on {target_url}")
     results = []
     seen: set = set()  # (field_name, context) pairs already reported
+    http = only(target_url)
 
     # --- Fetch the page --------------------------------------------------
     try:
-        resp = requests.get(
+        resp = http.get(
             target_url, headers=HEADERS, cookies=cookies,
             timeout=TIMEOUT, allow_redirects=True,
         )
@@ -366,13 +368,15 @@ def scan(target_url: str, cookies: dict = None) -> list:
 
     # --- Test forms -------------------------------------------------------
     for fi, form in enumerate(forms, 1):
+        if http.skip_form(form["action"]):
+            continue
         print(f"\n[*] Testing form {fi}/{len(forms)} — action={form['action']} method={form['method'].upper()}")
-        results.extend(_test_form(form, cookies, seen))
+        results.extend(_test_form(form, cookies, seen, http))
 
     # --- Test URL params --------------------------------------------------
     if url_params:
         print(f"\n[*] Testing URL query parameters")
-        results.extend(_test_url_params(target_url, url_params, cookies, seen))
+        results.extend(_test_url_params(target_url, url_params, cookies, seen, http))
 
     # --- Summary ----------------------------------------------------------
     if results:
@@ -380,7 +384,7 @@ def scan(target_url: str, cookies: dict = None) -> list:
     else:
         print("\n[+] No reflected XSS detected with current payloads")
 
-    return results
+    return results + http.not_tested("xss")
 
 
 # ---------------------------------------------------------------------------

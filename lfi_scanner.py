@@ -10,6 +10,8 @@ Dependencies: requests
 
 import requests
 
+from net import only
+
 
 # ---------------------------------------------------------------------------
 # Payloads & detection keywords
@@ -68,6 +70,7 @@ def scan_lfi(url, params, cookies=None):
         Each dict has keys: vuln_type, parameter, payload, evidence, severity.
     """
     findings = []
+    http = only(url)
 
     for param in params:
         for payload in LFI_PAYLOADS:
@@ -75,7 +78,7 @@ def scan_lfi(url, params, cookies=None):
             injected_params[param] = payload
 
             try:
-                response = requests.get(
+                response = http.get(
                     url,
                     params=injected_params,
                     cookies=cookies,

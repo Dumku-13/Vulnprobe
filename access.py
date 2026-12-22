@@ -9,15 +9,12 @@ question is not "who are you?" but "did this come from this computer?"
 """
 
 import ipaddress
-import re
 import secrets
-from urllib.parse import urlparse
 
 from flask import abort, g, jsonify, request, session
 
 import db
-
-LOCAL_NAMES = {"127.0.0.1", "localhost", "::1"}
+from net import THIS_COMPUTER, host_of
 
 
 def username() -> str:
@@ -47,7 +44,7 @@ def _local_only():
     The server listens on 127.0.0.1, so other machines can't connect. The name
     check stops DNS rebinding: a hostile site can point its own domain at
     127.0.0.1, but the browser still sends that domain in the Host header."""
-    if host_of(request.host) in LOCAL_NAMES and request.remote_addr in ("127.0.0.1", "::1"):
+    if host_of(request.host) in THIS_COMPUTER and request.remote_addr in ("127.0.0.1", "::1"):
         return None
     return _refuse("VulnProbe only answers on this computer. Open http://127.0.0.1 instead.", 403)
 
@@ -64,6 +61,9 @@ def _check_csrf():
         return _refuse("That API key isn't valid. Create a new one in Settings.", 401)
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return None
+    # Browsers name the page a request came from. Another port is another site.
+    if request.headers.get("Origin", request.host_url.rstrip("/")) != request.host_url.rstrip("/"):
+        return _refuse("That request came from another page.", 403)
     sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token") or ""
     if not sent or not secrets.compare_digest(sent.encode(), session.get("csrf", "").encode()):
         return _refuse("This page is out of date. Reload it and try again.", 403)
@@ -84,7 +84,8 @@ def _headers(resp):
 
 
 def protect(app):
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+    # Cookies ignore the port, so the practice site's "session" cookie would replace ours.
+    app.config.update(SESSION_COOKIE_NAME="vulnprobe", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       MAX_CONTENT_LENGTH=20 * 1024 * 1024)
     app.before_request(_local_only)
     app.before_request(_check_csrf)
@@ -94,20 +95,10 @@ def protect(app):
 
 # ── Scan scope ───────────────────────────────────────────────────────────────
 
-def host_of(target: str) -> str:
-    target = (target or "").strip()
-    # Parsers disagree about these characters, so "http://evil.net\\@127.0.0.1" could be
-    # checked as one host and fetched as another. No real address needs them.
-    if re.search(r"[\\\s\x00-\x1f\x7f]", target):
-        return ""
-    try:
-        return (urlparse(target if "://" in target else f"//{target}").hostname or "").lower()
-    except ValueError:
-        return ""
-
-
 def in_scope(target: str, user: str) -> bool:
-    """This machine is always allowed. Anything else needs a recorded permission."""
+    """This machine is always allowed. Anything else needs a recorded permission.
+
+    This decides whether a scan may start. net.py then keeps it on that host."""
     host = host_of(target)
     if not host:
         return False

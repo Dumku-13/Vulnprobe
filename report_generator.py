@@ -26,6 +26,11 @@ SEVERITY_COLORS = {
 }
 
 HARDCODED_VULN_DATA = {
+    "Not Tested": {
+        "explanation": "A form on this page sends its data to another site. The scan stayed on the site you entered, so this form was left out.",
+        "impact": "This is not a weakness by itself. It marks a part of the page this scan says nothing about.",
+        "fix": "Check that the page is meant to send data to that site. If you have permission to test it, scan it separately.",
+    },
     "SQLi": {
         "explanation": "SQL Injection allows an attacker to manipulate database queries by injecting malicious SQL code into input fields.",
         "impact": "Attacker could extract the entire donor database including names, emails, donation history, and payment records. Full database takeover is possible.",

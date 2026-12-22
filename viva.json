@@ -579,10 +579,20 @@
     ]
    },
    {
-    "t": "Remaining gap: redirects or DNS changes to another host",
+    "t": "Every request and redirect hop is checked again, so a page can't lead the scan elsewhere",
     "k": [
      "redirect",
-     "dns"
+     "hop",
+     "every request",
+     "net.py"
+    ]
+   },
+   {
+    "t": "Remaining gap: a permitted name can be pointed at a different machine (DNS)",
+    "k": [
+     "dns",
+     "rebind",
+     "resolve"
     ]
    }
   ],

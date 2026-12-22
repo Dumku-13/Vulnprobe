@@ -14,8 +14,9 @@ import sys
 import json
 from urllib.parse import urlparse, parse_qs, urlencode, urljoin
 
-import requests
 from bs4 import BeautifulSoup
+
+from net import only
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (VulnProbe Scanner)",
@@ -78,9 +79,10 @@ def _extract_numeric_params(url, html):
 def scan(target_url: str, cookies: dict = None) -> list:
     print(f"\n[*] Starting IDOR scan on {target_url}")
     findings = []
+    http = only(target_url)
     
     try:
-        baseline_resp = requests.get(target_url, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
+        baseline_resp = http.get(target_url, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
         baseline_body = baseline_resp.text
     except Exception:
         # Handle all request exceptions silently
@@ -100,6 +102,8 @@ def scan(target_url: str, cookies: dict = None) -> list:
         if param_name in seen_params:
             continue
         seen_params.add(param_name)
+        if info["type"] == "form" and http.skip_form(info["action"]):
+            continue
 
         orig_val = info["value"]
         
@@ -119,15 +123,15 @@ def scan(target_url: str, cookies: dict = None) -> list:
             try:
                 if info["type"] == "url":
                     test_url = _get_url_with_param(info["parsed"], info["base_params"], param_name, test_val)
-                    test_resp = requests.get(test_url, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
+                    test_resp = http.get(test_url, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
                 else:
                     test_url = info["action"]
                     data = info["all_params"].copy()
                     data[info["field_name"]] = str(test_val)
                     if info["method"] == "post":
-                        test_resp = requests.post(test_url, data=data, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
+                        test_resp = http.post(test_url, data=data, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
                     else:
-                        test_resp = requests.get(test_url, params=data, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
+                        test_resp = http.get(test_url, params=data, headers=HEADERS, cookies=cookies, timeout=TIMEOUT, allow_redirects=True)
                 
                 test_body = test_resp.text
                 test_status = test_resp.status_code
@@ -152,7 +156,7 @@ def scan(target_url: str, cookies: dict = None) -> list:
     if not findings:
         print("[+] No IDOR detected.")
         
-    return findings
+    return findings + http.not_tested("idor")
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
