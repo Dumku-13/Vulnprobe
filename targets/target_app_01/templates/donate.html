@@ -1,32 +1,103 @@
 {% extends "base.html" %}
+{% block title %}Donate · Aurelia Foundation{% endblock %}
 
 {% block content %}
-    <h2>Make a Donation</h2>
-    
-    {% if success %}
-        <div style="background-color: #2c2c2c; padding: 15px; border-left: 4px solid #bb86fc; margin-bottom: 20px;">
-            <h3>Thank you, {{ name }}!</h3>
-            <p>Your donation has been recorded.</p>
-            <p>Your message:</p>
-            <!-- VULNERABILITY: XSS — message rendered without escaping -->
-            <blockquote>{{ message | safe }}</blockquote>
+<section class="section has-nav" style="padding-top:140px">
+  <div class="wrap">
+
+  {% if success %}
+    <!-- Thank-you state — name + message reflected exactly as before (XSS sink preserved) -->
+    <div class="success-card glass reveal in">
+      <div class="success-seal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <span class="eyebrow no-rule" style="justify-content:center">Gift received</span>
+      <h2>Thank you, {{ name }}!</h2>
+      <p class="lead" style="margin:10px auto 0">Your donation has been recorded. On behalf of everyone we serve — thank you for your generosity.</p>
+
+      <div class="receipt">
+        <div class="rlbl">Your public message</div>
+        <!-- VULNERABILITY: XSS — message rendered without escaping (unchanged) -->
+        <blockquote>{{ message | safe }}</blockquote>
+      </div>
+
+      <a href="/donate" class="btn btn-gold btn-lg">Make another gift
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+
+  {% else %}
+
+    <div class="split-head">
+      <span class="eyebrow" style="justify-content:center">Make a difference today</span>
+      <h1 class="display" style="margin:16px 0 14px">Your gift, <span class="gold">at work.</span></h1>
+      <p class="lead" style="margin:0 auto">Choose an amount and leave a note. Ninety-eight cents of every dollar goes straight to the programs that need it most.</p>
+    </div>
+
+    <div class="donate-grid">
+      <!-- aside -->
+      <aside class="donate-aside">
+        <span class="eyebrow reveal">Where it goes</span>
+        <h2 class="display reveal" data-delay="0.06">Every amount<br>has a name.</h2>
+        <div class="impact-list">
+          <div class="impact-item reveal" data-delay="0.1">
+            <span class="ii"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 9l10 6 10-6-10-6zM2 9v6M22 9v6M7 12v5a5 3 0 0 0 10 0v-5"/></svg></span>
+            <div><div class="t">$25 · A week of school</div><div class="d">Books and meals for one child.</div></div>
+          </div>
+          <div class="impact-item reveal" data-delay="0.16">
+            <span class="ii"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6 6.3 6 10.3a6 6 0 0 1-12 0c0-4 6-10.3 6-10.3z"/></svg></span>
+            <div><div class="t">$100 · Clean water</div><div class="d">Safe water for a family for a year.</div></div>
+          </div>
+          <div class="impact-item reveal" data-delay="0.22">
+            <span class="ii"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21S4 16 4 9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 16 12 21 12 21z"/></svg></span>
+            <div><div class="t">$500 · Emergency relief</div><div class="d">A full crisis kit when disaster strikes.</div></div>
+          </div>
         </div>
-        <p><a href="/donate">Make another donation</a></p>
-    {% else %}
+      </aside>
+
+      <!-- form: contract preserved exactly (POST /donate, fields name/email/amount/message, no CSRF token) -->
+      <div class="donate-card glass reveal" data-delay="0.08">
         <form method="POST" action="/donate">
-            <label for="name">Full Name</label>
-            <input type="text" id="name" name="name" required>
+          <label class="form-label" style="display:block;margin-bottom:12px">Choose an amount</label>
+          <div class="amount-chips">
+            <button type="button" class="chip" data-amount="25">$25</button>
+            <button type="button" class="chip" data-amount="100">$100</button>
+            <button type="button" class="chip" data-amount="250">$250</button>
+            <button type="button" class="chip" data-amount="500">$500</button>
+          </div>
 
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" required>
-
+          <div class="field">
             <label for="amount">Donation Amount ($)</label>
-            <input type="number" id="amount" name="amount" step="0.01" min="1" required>
+            <input type="number" id="amount" name="amount" step="0.01" min="1" placeholder="Enter an amount" required>
+          </div>
 
+          <div class="row-2">
+            <div class="field">
+              <label for="name">Full Name</label>
+              <input type="text" id="name" name="name" placeholder="Your name" required>
+            </div>
+            <div class="field">
+              <label for="email">Email</label>
+              <input type="email" id="email" name="email" placeholder="you@email.com" required>
+            </div>
+          </div>
+
+          <div class="field">
             <label for="message">Public Message</label>
-            <textarea id="message" name="message" rows="4"></textarea>
+            <textarea id="message" name="message" rows="4" placeholder="Leave a note of support (optional)"></textarea>
+          </div>
 
-            <button type="submit">Submit Donation</button>
+          <button type="submit" class="btn btn-gold btn-block btn-lg">
+            Complete Donation
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21S4 16 4 9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 16 12 21 12 21z"/></svg>
+          </button>
+          <p class="dim" style="text-align:center;font-size:0.78rem;margin-top:16px">Secured donation · You can give without signing in.</p>
         </form>
-    {% endif %}
+      </div>
+    </div>
+
+  {% endif %}
+
+  </div>
+</section>
 {% endblock %}

@@ -1,47 +1,71 @@
 {% extends "base.html" %}
+{% block title %}Donor Records · Aurelia Foundation{% endblock %}
 
 {% block content %}
-    <h2>Search Donor Records</h2>
-    
-    <form method="GET" action="/search">
-        <label for="donor_id">Donor ID:</label>
-        <!-- Form field with a numeric default value for the IDOR scanner to find -->
-        <input type="number" id="donor_id" name="donor_id" value="1" required>
-        <button type="submit">Search</button>
-    </form>
+<section class="section has-nav" style="padding-top:140px">
+  <div class="wrap">
+
+    <div class="split-head">
+      <span class="eyebrow" style="justify-content:center">Donor registry</span>
+      <h1 class="display" style="margin:16px 0 14px">Look up a <span class="gold">record.</span></h1>
+      <p class="lead" style="margin:0 auto">Retrieve a donor profile by its unique record ID to review contributions and contact details.</p>
+    </div>
+
+    <!-- search form: contract preserved exactly (GET /search, field donor_id, numeric default) -->
+    <div class="search-card glass reveal in">
+      <form method="GET" action="/search" class="search-form">
+        <div class="field" style="margin-bottom:0">
+          <label for="donor_id">Donor Record ID</label>
+          <input type="number" id="donor_id" name="donor_id" value="1" min="1" placeholder="e.g. 1" required>
+        </div>
+        <button type="submit" class="btn btn-gold btn-lg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          Search
+        </button>
+      </form>
+      <div class="search-hint">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+        Every donor is assigned a sequential record ID on their first gift.
+      </div>
+    </div>
 
     {% if searched %}
-        <hr style="border-color: #333; margin: 20px 0;">
-        {% if donor %}
-            <h3>Donor Record Found</h3>
-            <table>
-                <tr>
-                    <th>ID</th>
-                    <td>{{ donor.id }}</td>
-                </tr>
-                <tr>
-                    <th>Name</th>
-                    <td>{{ donor.name }}</td>
-                </tr>
-                <tr>
-                    <th>Email</th>
-                    <td>{{ donor.email }}</td>
-                </tr>
-                <tr>
-                    <th>Amount</th>
-                    <td>${{ "%.2f"|format(donor.amount) }}</td>
-                </tr>
-                <tr>
-                    <th>Date</th>
-                    <td>{{ donor.date }}</td>
-                </tr>
-                <tr>
-                    <th>Message</th>
-                    <td>{{ donor.message }}</td>
-                </tr>
-            </table>
-        {% else %}
-            <p class="error">No donor found with that ID.</p>
-        {% endif %}
+      {% if donor %}
+        <div class="donor-card glass reveal in">
+          <div class="donor-head">
+            <span class="donor-av">{{ donor.name[0]|upper }}</span>
+            <div>
+              <div class="dh-name">{{ donor.name }}</div>
+              <div class="dh-mail">{{ donor.email }}</div>
+            </div>
+            <span class="donor-badge">Record #{{ donor.id }}</span>
+          </div>
+          <div class="donor-body">
+            <div class="donor-field amount">
+              <div class="f-lbl">Contribution</div>
+              <div class="f-val">${{ "%.2f"|format(donor.amount) }}</div>
+            </div>
+            <div class="donor-field">
+              <div class="f-lbl">Date of gift</div>
+              <div class="f-val">{{ donor.date }}</div>
+            </div>
+            <div class="donor-field full">
+              <div class="f-lbl">Message left</div>
+              <div class="f-val">“{{ donor.message }}”</div>
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <div class="empty-state glass reveal in" style="max-width:520px">
+          <div class="es-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/></svg>
+          </div>
+          <h2 class="display" style="font-size:1.8rem">No record found</h2>
+          <p class="muted">We couldn't find a donor with that ID. Try another record number.</p>
+        </div>
+      {% endif %}
     {% endif %}
+
+  </div>
+</section>
 {% endblock %}

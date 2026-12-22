@@ -1,8 +1,136 @@
 {% extends "base.html" %}
+{% block title %}Dashboard · Aurelia Foundation{% endblock %}
+{% block main_class %}{% endblock %}
 
 {% block content %}
-    <h2>Dashboard</h2>
-    <p>Welcome back, {{ username }}!</p>
-    
-    <p>Use the navigation above to manage donations or search records.</p>
+
+<!-- ===== Smooth-scroll clip hero (Framer-Motion pattern, vanilla) ===== -->
+<section class="clip-stage" data-clip style="height: calc(1300px + 100vh)">
+  <div class="clip-sticky">
+    <div class="clip-bg"></div>
+    <div class="clip-vignette"></div>
+    <div class="clip-content">
+      <span class="eyebrow no-rule">Welcome back, {{ username }}</span>
+      <h1 class="display">Generosity,<br><span class="gold">refined.</span></h1>
+      <p class="lead" style="margin:22px auto 0">You are part of a community that has turned quiet generosity into measurable, lasting good across four continents.</p>
+      <div style="display:flex;gap:14px;justify-content:center;margin-top:36px;flex-wrap:wrap">
+        <a href="/donate" class="btn btn-gold btn-lg">Make a gift
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a href="/search" class="btn btn-ghost btn-lg">Browse donor records</a>
+      </div>
+    </div>
+    <div class="scroll-cue">Scroll<span class="mouse"></span></div>
+  </div>
+</section>
+
+<!-- ===== Impact stats ===== -->
+<section class="section">
+  <div class="wrap">
+    <div class="center" style="margin-bottom:46px">
+      <span class="eyebrow">Our impact this year</span>
+    </div>
+    <div class="stats reveal">
+      <div class="stat">
+        <div class="num gold-static" data-count="48.2" data-prefix="$" data-suffix="M" data-dec="1">$48.2M</div>
+        <div class="lbl">Total Raised</div>
+      </div>
+      <div class="stat">
+        <div class="num gold-static" data-count="12400">12,400</div>
+        <div class="lbl">Generous Donors</div>
+      </div>
+      <div class="stat">
+        <div class="num gold-static" data-count="64">64</div>
+        <div class="lbl">Active Projects</div>
+      </div>
+      <div class="stat">
+        <div class="num gold-static" data-count="98" data-suffix="%">98%</div>
+        <div class="lbl">To Programs</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Mission ===== -->
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <div class="mission-grid">
+      <div class="mission-visual reveal">
+        <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+        <div class="core">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21S4 16 4 9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 16 12 21 12 21z"/></svg>
+        </div>
+      </div>
+      <div>
+        <span class="eyebrow reveal">Why we exist</span>
+        <h2 class="display reveal" data-delay="0.08" style="margin:18px 0 22px">Small acts of giving, <span class="gold">compounded</span> into change.</h2>
+        <p class="lead reveal" data-delay="0.16">Aurelia exists to make philanthropy feel as considered as it is generous. We channel every contribution through vetted programs in education, clean water, and emergency relief — and we account for it down to the last cent.</p>
+        <div class="mission-stat-row reveal" data-delay="0.24">
+          <div class="mission-stat"><div class="n gold-static">2009</div><div class="l">Founded</div></div>
+          <div class="mission-stat"><div class="n gold-static">31</div><div class="l">Countries</div></div>
+          <div class="mission-stat"><div class="n gold-static">A+</div><div class="l">Trust rating</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Quick actions ===== -->
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <div class="center" style="margin-bottom:46px">
+      <span class="eyebrow reveal">What would you like to do?</span>
+    </div>
+    <div class="actions">
+      <a href="/donate" class="action-card glass glass-hover reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21S4 16 4 9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 16 12 21 12 21z"/></svg></span>
+        <h3>Make a Donation</h3>
+        <p class="muted">Give to a vetted cause in moments. Choose an amount, leave a message, and watch your gift go to work.</p>
+        <span class="go">Donate now <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+      <a href="/search" class="action-card glass glass-hover reveal" data-delay="0.1">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+        <h3>Search Donor Records</h3>
+        <p class="muted">Look up a donor profile by record ID to review contributions, contact details, and giving history.</p>
+        <span class="go">Open records <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Recent giving ===== -->
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <div class="center" style="margin-bottom:46px">
+      <span class="eyebrow reveal">Recent generosity</span>
+    </div>
+    <div class="activity-card glass reveal">
+      <div class="activity-row">
+        <span class="av">D</span>
+        <div><div class="who">Diana Prince</div><div class="meta">In memory of Steve</div></div>
+        <div class="amt">$1,000</div>
+        <div class="when">Today</div>
+      </div>
+      <div class="activity-row">
+        <span class="av">A</span>
+        <div><div class="who">Alice Smith</div><div class="meta">Keep up the good work!</div></div>
+        <div class="amt">$500</div>
+        <div class="when">Yesterday</div>
+      </div>
+      <div class="activity-row">
+        <span class="av">C</span>
+        <div><div class="who">Charlie Brown</div><div class="meta">Happy to help</div></div>
+        <div class="amt">$250</div>
+        <div class="when">2 days ago</div>
+      </div>
+      <div class="activity-row">
+        <span class="av">B</span>
+        <div><div class="who">Bob Jones</div><div class="meta">For the animals</div></div>
+        <div class="amt">$100</div>
+        <div class="when">3 days ago</div>
+      </div>
+    </div>
+  </div>
+</section>
+
 {% endblock %}
